@@ -702,10 +702,15 @@ function ProductOverview<TData extends RowData>({
                     </div>
                 </div>
             ) : (
-                /* Scrollable table */
-                <div className="table-responsive admin-table-scroll">
-                    <table className="table table-hover align-middle mb-0 admin-order-table">
-                        <thead className="table-light small text-secondary text-uppercase">
+                <div className="factory-products-table-scroll" role="region" aria-label="Danh sách sản phẩm" tabIndex={0}>
+                    <table className="table align-middle mb-0 factory-products-table">
+                        <caption className="visually-hidden">Danh sách sản phẩm {activeTab === "CUSTOM" ? "phối hương" : "tiêu chuẩn"}</caption>
+                        <colgroup>
+                            {table.getHeaderGroups()[0]?.headers.map(header => (
+                                <col key={header.id} data-column={header.column.id} />
+                            ))}
+                        </colgroup>
+                        <thead>
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <tr key={headerGroup.id}>
                                     {headerGroup.headers.map((header) => {
@@ -713,14 +718,14 @@ function ProductOverview<TData extends RowData>({
                                         const canSort = header.column.getCanSort();
 
                                         return (
-                                            <th key={header.id} className="text-nowrap py-3">
+                                            <th key={header.id} scope="col" data-column={header.column.id}
+                                                aria-sort={canSort ? sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none" : undefined}>
                                                 {header.isPlaceholder ? null : (
-                                                    <div
-                                                        className={`d-flex align-items-center gap-2 ${
-                                                            header.id === "actions" ? "justify-content-center" : ""
-                                                        }`}
+                                                    <button
+                                                        type="button"
+                                                        className={`factory-products-sort ${header.column.id === "actions" ? "justify-content-center" : ""}`}
+                                                        disabled={!canSort}
                                                         onClick={header.column.getToggleSortingHandler()}
-                                                        style={{ cursor: canSort ? "pointer" : "default", userSelect: "none" }}
                                                     >
                                                         <table.FlexRender header={header} />
                                                         {canSort && (
@@ -742,7 +747,7 @@ function ProductOverview<TData extends RowData>({
                                                                 size="sm"
                                                             />
                                                         )}
-                                                    </div>
+                                                    </button>
                                                 )}
                                             </th>
                                         );
@@ -755,7 +760,7 @@ function ProductOverview<TData extends RowData>({
                             {table.getRowModel().rows.map((row) => (
                                 <tr key={row.id}>
                                     {row.getAllCells().map((cell) => (
-                                        <td key={cell.id}>
+                                        <td key={cell.id} data-column={cell.column.id}>
                                             <table.FlexRender cell={cell} />
                                         </td>
                                     ))}

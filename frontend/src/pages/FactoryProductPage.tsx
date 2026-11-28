@@ -3,12 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createColumnHelper, useTable, type PaginationState } from "@tanstack/react-table";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-    faTag,
     faEye,
     faPenToSquare,
     faTrash,
-    faFlask,
-    faBoxOpen,
 } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router";
 
@@ -31,6 +28,7 @@ import type {
 } from "../dto/factory/FactoryProductRes";
 import ConfirmDeleteModal from "../components/toasts/Confirmdeletemodal";
 import axios from "axios";
+import "../css/pages/factory/products.css";
 
 const PLACEHOLDER_IMG = "https://placehold.co/80x80";
 
@@ -222,12 +220,6 @@ export default function FactoryProductPage() {
     const columns = useMemo(
         () =>
             columnHelper.columns([
-                columnHelper.accessor("id", {
-                    header: "Mã SP",
-                    cell: (info) => <span className="fw-semibold text-secondary">#{info.getValue()}</span>,
-                    sortFn: "basic",
-                }),
-
                 columnHelper.accessor("name", {
                     header: activeTab === "CUSTOM" ? "Sản phẩm Phối Hương" : "Sản phẩm",
                     cell: (info) => {
@@ -235,43 +227,26 @@ export default function FactoryProductPage() {
                         const isCustom = row.type === ProductType.CUSTOM;
 
                         return (
-                            <div className="d-flex align-items-center gap-3">
+                            <div className="factory-products-identity">
                                 {!isCustom && (
                                     <img
                                         src={row.thumbnailUrl || PLACEHOLDER_IMG}
                                         alt={row.name}
-                                        width={48}
-                                        height={48}
-                                        className="rounded-3 border flex-shrink-0 shadow-sm"
-                                        style={{ objectFit: "cover" }}
+                                        width={44}
+                                        height={44}
+                                        className="factory-products-thumbnail"
                                     />
                                 )}
                                 <div style={{ minWidth: 0 }}>
-                                    <div className="fw-bold text-dark text-truncate" style={{ maxWidth: 320 }}>
+                                    <div className="factory-products-name" title={row.name}>
                                         {row.name}
                                     </div>
-                                    <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
-                                        <span className="small text-muted">
-                                            <FontAwesomeIcon icon={faTag} className="me-1" />
-                                            {row.category}
-                                        </span>
-                                        {isCustom ? (
-                                            <span
-                                                className="badge rounded-pill bg-purple-subtle text-purple-emphasis border border-purple-subtle fw-semibold"
-                                                style={{ fontSize: "11px" }}
-                                            >
-                                                <FontAwesomeIcon icon={faFlask} className="me-1" />
-                                                Phối hương riêng
-                                            </span>
-                                        ) : (
-                                            <span
-                                                className="badge rounded-pill bg-primary-subtle text-primary fw-semibold"
-                                                style={{ fontSize: "11px" }}
-                                            >
-                                                <FontAwesomeIcon icon={faBoxOpen} className="me-1" />
-                                                Tiêu chuẩn
-                                            </span>
-                                        )}
+                                    <div className="factory-products-meta">
+                                        <span>#{row.id}</span>
+                                        {row.category && <span>{row.category}</span>}
+                                        {row.createdAt && <time dateTime={row.createdAt}>
+                                            {new Date(row.createdAt).toLocaleDateString("vi-VN")}
+                                        </time>}
                                     </div>
 
                                     {/* Hiển thị tóm tắt nốt hương công thức nếu là sản phẩm Custom */}
@@ -300,26 +275,23 @@ export default function FactoryProductPage() {
                     sortFn: "alphanumeric",
                 }),
 
-                columnHelper.accessor("mixingPricePerMl", {
-                    header: "Giá phối / ml",
-                    cell: info => info.row.original.type === ProductType.CUSTOM ? <span className="text-muted">—</span>
-                        : info.getValue() != null && info.getValue()! > 0
-                            ? <span className="fw-semibold text-nowrap">{info.getValue()!.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml</span>
-                            : <span className="text-secondary small">Chưa cấu hình</span>,
+                ...(activeTab === "CUSTOM" ? [] : [columnHelper.accessor("mixingPricePerMl", {
+                    header: "Phối hương",
+                    cell: info => (
+                        <div className="factory-products-values">
+                            {info.getValue() != null && info.getValue()! > 0
+                                ? <span className="fw-semibold">{info.getValue()!.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml</span>
+                                : <span className="text-secondary">Chưa cấu hình giá</span>}
+                            <span className="factory-products-secondary">
+                                Kho: {(info.row.original.mixingStockMl ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} ml
+                            </span>
+                        </div>
+                    ),
                     sortFn: "basic",
-                }),
-
-                columnHelper.accessor("mixingStockMl", {
-                    header: "Kho phối (ml)",
-                    cell: info => info.row.original.type === ProductType.CUSTOM ? <span className="text-muted">—</span>
-                        : <span className={`text-nowrap ${!info.getValue() ? "text-secondary" : "fw-semibold"}`}>
-                            {(info.getValue() ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} ml
-                        </span>,
-                    sortFn: "basic",
-                }),
+                })]),
 
                 columnHelper.accessor("stock", {
-                    header: "Tồn kho / Khả dụng",
+                    header: activeTab === "CUSTOM" ? "Khả dụng" : "Bán lẻ",
                     cell: (info) => {
                         const value = info.getValue();
                         const isCustom = info.row.original.type === "CUSTOM";
@@ -328,7 +300,7 @@ export default function FactoryProductPage() {
                                 <span className="badge bg-danger-subtle text-danger-emphasis fw-bold">Hết hàng</span>
                                 {isCustom && (
                                     <span className="text-secondary small" style={{ fontSize: "0.72rem" }}>
-                                        (Min thành phần: 0)
+                                        Theo kho phối
                                     </span>
                                 )}
                             </div>
@@ -337,7 +309,7 @@ export default function FactoryProductPage() {
                                 <span className="fw-semibold text-dark">{value} chai</span>
                                 {isCustom && (
                                     <span className="text-secondary small" style={{ fontSize: "0.72rem" }}>
-                                        (Min thành phần)
+                                        Theo kho phối
                                     </span>
                                 )}
                             </div>
@@ -365,8 +337,7 @@ export default function FactoryProductPage() {
 
                         return (
                             <select
-                                className={`form-select form-select-sm fw-semibold rounded-3 ${conf?.badge ?? "border"}`}
-                                style={{ minWidth: 130 }}
+                                className={`form-select form-select-sm factory-products-status ${conf?.badge ?? "border"}`}
                                 value={value ?? ""}
                                 onChange={(e) => handleChangeStatus(product.id, e.target.value as ProductStatus)}
                                 aria-label={`Trạng thái sản phẩm #${product.id}`}
@@ -383,28 +354,19 @@ export default function FactoryProductPage() {
                     sortFn: "basic",
                 }),
 
-                columnHelper.accessor("createdAt", {
-                    header: "Ngày tạo",
-                    cell: (info) => (
-                        <span className="text-secondary small">
-                            {new Date(info.getValue()).toLocaleDateString("vi-VN")}
-                        </span>
-                    ),
-                    sortFn: "basic",
-                }),
-
                 columnHelper.display({
                     id: "actions",
-                    header: "Hành động",
+                    header: "Thao tác",
                     cell: (info) => {
                         const product = info.row.original;
 
                         return (
-                            <div className="d-flex align-items-center justify-content-center gap-1">
+                            <div className="factory-products-actions">
                                 <button
                                     type="button"
                                     className="btn btn-sm btn-outline-primary rounded-2"
                                     title="Xem chi tiết & dung tích"
+                                    aria-label={`Xem sản phẩm #${product.id}`}
                                     onClick={() => handleView(product.id)}
                                 >
                                     <FontAwesomeIcon icon={faEye} />
@@ -413,6 +375,7 @@ export default function FactoryProductPage() {
                                     type="button"
                                     className="btn btn-sm btn-outline-success rounded-2"
                                     title="Chỉnh sửa thông tin"
+                                    aria-label={`Sửa sản phẩm #${product.id}`}
                                     onClick={() => handleEdit(product.id)}
                                 >
                                     <FontAwesomeIcon icon={faPenToSquare} />
@@ -421,6 +384,7 @@ export default function FactoryProductPage() {
                                     type="button"
                                     className="btn btn-sm btn-outline-danger rounded-2"
                                     title="Xóa sản phẩm"
+                                    aria-label={`Xóa sản phẩm #${product.id}`}
                                     onClick={() => setDeleteTarget(product)}
                                 >
                                     <FontAwesomeIcon icon={faTrash} />
@@ -442,17 +406,16 @@ export default function FactoryProductPage() {
     });
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-products-page">
             {/* Sidebar */}
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh" }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-products-sidebar"
             >
                 <SideBarFactory isProduct />
             </aside>
 
             {/* Nội dung chính */}
-            <main className="col-12 col-xl-10 admin-content overflow-x-auto">
+            <main className="col-12 col-xl-10 admin-content">
                 <div className="p-3 p-lg-4 d-flex flex-column gap-4">
                     <ProductHeader
                         stats={stats}

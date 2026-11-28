@@ -1,0 +1,108 @@
+.factory-products-page main { min-width: 0; }
+.factory-products-sidebar { position: sticky; top: 0; align-self: flex-start; height: 100vh; }
+
+.factory-products-table-scroll {
+    max-height: min(65vh, 620px);
+    overflow: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+}
+
+.factory-products-table {
+    width: 100%;
+    min-width: 900px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+}
+
+.factory-products-table col[data-column="mixingPricePerMl"] { width: 174px; }
+.factory-products-table col[data-column="stock"] { width: 112px; }
+.factory-products-table col[data-column="sold"] { width: 92px; }
+.factory-products-table col[data-column="status"] { width: 152px; }
+.factory-products-table col[data-column="actions"] { width: 128px; }
+
+.factory-products-table > :not(caption) > * > * {
+    padding: 12px 14px;
+    vertical-align: middle;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.factory-products-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 48px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+    border-bottom-color: #e2e8f0;
+}
+
+.factory-products-table [data-column="actions"] {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: #fff;
+    box-shadow: -1px 0 #e2e8f0;
+    text-align: center;
+}
+
+.factory-products-table thead [data-column="actions"] {
+    z-index: 3;
+    background: #f8fafc;
+}
+
+.factory-products-table tbody tr:hover > td {
+    background-color: #f8fafc;
+    --bs-table-accent-bg: transparent;
+    --bs-table-bg-state: transparent;
+}
+
+.factory-products-table [data-column="sold"] { text-align: right; }
+.factory-products-table [data-column="sold"] .factory-products-sort { justify-content: flex-end; }
+
+.factory-products-sort {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+}
+
+.factory-products-sort svg { flex-shrink: 0; }
+.factory-products-sort:focus-visible { outline: 2px solid #e11d48; outline-offset: 4px; }
+
+.factory-products-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.factory-products-thumbnail { flex-shrink: 0; object-fit: cover; border: 1px solid #e2e8f0; border-radius: 8px; }
+.factory-products-name { font-size: 14px; font-weight: 600; color: #1e293b; overflow-wrap: anywhere; }
+.factory-products-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-top: 4px; color: #64748b; font-size: 12px; }
+.factory-products-meta > :not(:first-child)::before { content: "·"; margin-right: 8px; color: #94a3b8; }
+.factory-products-values { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.factory-products-secondary { font-size: 12px; color: #64748b; }
+
+.factory-products-page .factory-products-status {
+    min-height: 34px;
+    margin: 0;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.factory-products-actions { display: flex; justify-content: center; gap: 4px; }
+.factory-products-page .factory-products-actions .btn { display: inline-flex; justify-content: center; align-items: center; width: 30px; height: 32px; padding: 0; font-size: 12px; }
+
+@media (max-width: 1199.98px) {
+    .factory-products-sidebar { position: static; height: auto; }
+}
+
+@media (max-width: 575.98px) {
+    .factory-products-table-scroll { max-height: 60vh; }
+}
