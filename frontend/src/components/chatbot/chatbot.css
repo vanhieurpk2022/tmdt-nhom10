@@ -393,9 +393,27 @@
 
 .oilia-chat-quick-replies {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 6px) / 2);
   gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: #bdccbf #f3f6f3;
+  padding-bottom: 7px;
   margin-bottom: 10px;
+}
+
+.oilia-chat-quick-replies::-webkit-scrollbar { height: 5px; }
+.oilia-chat-quick-replies::-webkit-scrollbar-track {
+  background: #f3f6f3;
+  border-radius: 5px;
+}
+.oilia-chat-quick-replies::-webkit-scrollbar-thumb {
+  background: #bdccbf;
+  border-radius: 5px;
 }
 
 .oilia-chat-quick-chip {
@@ -417,6 +435,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
+  scroll-snap-align: start;
   transition: background 0.2s, border-color 0.2s;
 }
 
