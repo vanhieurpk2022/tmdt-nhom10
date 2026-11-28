@@ -72,7 +72,8 @@ public class CustomScentController {
                         p.getMixingPricePerMl(),
                         factory.getId(),
                         factory.getName(),
-                        null))
+                        null,
+                        p.getMixingStockMl()))
                 .toList();
 
         return ResponseEntity
@@ -270,7 +271,6 @@ public class CustomScentController {
             customItems.add(ProductCustomItem.builder()
                     .productCustom(savedPc)
                     .product(scentProduct)
-                    .ingredientMil(quote.ingredients().get(i))
                     .percentage(itemReq.percentage())
                     .volumeM1(itemReq.volumeMl())
                     .build());

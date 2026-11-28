@@ -29,6 +29,8 @@ class FactoryProductPublicationTest {
     @Mock ProductRepository products;
     @Mock ProductMilRepository variants;
     @Mock ProductImageRepository images;
+    @Mock ProductCustomRepository recipes;
+    @Mock ProductCustomItemRepository recipeItems;
     @InjectMocks FactoryDashboardServiceImp dashboard;
 
     @Test void creationIgnoresRequestedActiveStatusAndReturnsDraftIdForNextStep() {
@@ -41,10 +43,11 @@ class FactoryProductPublicationTest {
             return product;
         });
         var response = dashboard.createProduct(new FactoryProductModalRequest("Tinh dầu mới", 1L,
-                ProductType.NORMAL, ProductStatus.ACTIVE, "Mô tả", new String[]{"/image.jpg"}, new BigDecimal("2500")), "owner@example.invalid");
+                ProductType.NORMAL, ProductStatus.ACTIVE, "Mô tả", new String[]{"/image.jpg"}, new BigDecimal("2500"), new BigDecimal("500")), "owner@example.invalid");
         assertEquals(ProductStatus.DRAFT, response.status());
         assertEquals(42L, response.id());
         assertEquals(new BigDecimal("2500"), response.mixingPricePerMl());
+        assertEquals(new BigDecimal("500"), response.mixingStockMl());
         verifyNoInteractions(variants);
     }
 
@@ -83,7 +86,7 @@ class FactoryProductPublicationTest {
                 .productMils(List.of(variant)).build();
         when(products.findById(42L)).thenReturn(Optional.of(product));
         dashboard.updateProductEdit(42L, new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL,
-                "Mô tả", null, new BigDecimal("2800.5")));
+                "Mô tả", null, new BigDecimal("2800.5"), null));
         assertEquals(new BigDecimal("2800.5"), product.getMixingPricePerMl());
         assertEquals(450000.0, product.getPrice());
         assertEquals(500000.0, variant.getBasePrice());
@@ -108,7 +111,7 @@ class FactoryProductPublicationTest {
         when(products.findById(42L)).thenReturn(Optional.of(product));
         when(images.findByProductId(42L)).thenReturn(List.of(cover, kept));
         dashboard.updateProductEdit(42L, new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL,
-                "Mô tả", new String[]{"/kept.jpg", "/new.jpg", "/kept.jpg"}, null));
+                "Mô tả", new String[]{"/kept.jpg", "/new.jpg", "/kept.jpg"}, null, null));
         assertEquals(2, product.getProductImages().size());
         assertSame(kept, product.getProductImages().getFirst());
         assertTrue(kept.isThumbnail());
@@ -121,9 +124,36 @@ class FactoryProductPublicationTest {
         Product product = Product.builder().id(42L).productType(ProductType.NORMAL).mixingPricePerMl(new BigDecimal("2500")).build();
         when(products.findById(42L)).thenReturn(Optional.of(product));
         assertThrows(ResponseStatusException.class, () -> dashboard.updateProductEdit(42L,
-                new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL, "Mô tả", null, new BigDecimal("-1"))));
+                new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL, "Mô tả", null, new BigDecimal("-1"), null)));
         assertEquals(new BigDecimal("2500"), product.getMixingPricePerMl());
         verify(products, never()).save(any());
         verifyNoInteractions(variants, images);
+    }
+
+    @Test void updatingMlStockDoesNotChangeRetailBottleQuantities() {
+        var bottle = ProductMil.builder().stockQuantity(20).mil(50).price(450000.0).build();
+        var product = Product.builder().id(42L).productType(ProductType.NORMAL).productMils(List.of(bottle)).build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        when(products.lockById(42L)).thenReturn(Optional.of(product));
+        dashboard.updateProductEdit(42L, new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL,
+                "Mô tả", null, new BigDecimal("2000"), new BigDecimal("500.25")));
+        assertEquals(new BigDecimal("500.25"), product.getMixingStockMl());
+        assertEquals(20, bottle.getStockQuantity());
+        assertEquals(450000.0, bottle.getPrice());
+        verifyNoInteractions(variants);
+    }
+
+    @Test void factoryRecipeUsesIngredientMlWithoutRequiringRetailVariants() {
+        var factory = Factory.builder().id(1L).build();
+        var ingredient = Product.builder().id(1L).factory(factory).productType(ProductType.NORMAL).status(ProductStatus.DRAFT)
+                .mixingPricePerMl(new BigDecimal("2000")).mixingStockMl(new BigDecimal("500")).build();
+        var recipe = ProductCustom.builder().id(10L).totalVolumeMl(50.0).build();
+        var product = Product.builder().id(42L).factory(factory).productType(ProductType.CUSTOM).productCustom(recipe).build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        when(products.findById(1L)).thenReturn(Optional.of(ingredient));
+        var result = dashboard.saveCustomRecipe(42L, new FactoryCustomRecipeSaveRequest("Chai", null, "",
+                List.of(new FactoryCustomRecipeSaveRequest.Item(1L, 100.0, null, ""))));
+        assertEquals(50.0, result.items().getFirst().volumeMl());
+        verifyNoInteractions(variants);
     }
 }

@@ -14,7 +14,7 @@ class CustomScentPricingTest {
     private Product ingredient() {
         var factory = Factory.builder().id(1L).factoryStatus(FactoryStatus.ACTIVE).build();
         var product = Product.builder().id(1L).factory(factory).productType(ProductType.NORMAL).status(ProductStatus.ACTIVE)
-                .mixingPricePerMl(new BigDecimal("2000")).build();
+                .mixingPricePerMl(new BigDecimal("2000")).mixingStockMl(new BigDecimal("100")).build();
         product.setProductMils(List.of(ProductMil.builder().id(2L).product(product).mil(10).price(100000.0).isActive(true).stockQuantity(10).build()));
         return product;
     }
@@ -32,7 +32,7 @@ class CustomScentPricingTest {
     }
     @Test void refusesUnavailableIngredients() {
         var ingredient = ingredient();
-        ingredient.getProductMils().getFirst().setStockQuantity(0);
+        ingredient.setMixingStockMl(BigDecimal.ZERO);
         assertThrows(ResponseStatusException.class, () -> pricing.quote(List.of(ingredient), request(1)));
     }
     @Test void refusesIngredientsFromAnotherFactory() {
@@ -40,10 +40,14 @@ class CustomScentPricingTest {
         ingredient.getFactory().setId(9L);
         assertThrows(ResponseStatusException.class, () -> pricing.quote(List.of(ingredient), request(1)));
     }
-    @Test void roundsInventoryUpToWholeBottles() {
-        assertEquals(1, CustomScentPricing.bottles(9, 10));
-        assertEquals(2, CustomScentPricing.bottles(15, 10));
-        assertThrows(ResponseStatusException.class, () -> CustomScentPricing.bottles(Double.NaN, 10));
+    @Test void requirementsAggregateActualMlForTheSameIngredient() {
+        var ingredient = ingredient();
+        var custom = Product.builder().factory(ingredient.getFactory()).productType(ProductType.CUSTOM)
+                .productCustom(ProductCustom.builder().items(List.of(
+                        ProductCustomItem.builder().product(ingredient).volumeM1(7.5).build(),
+                        ProductCustomItem.builder().product(ingredient).volumeM1(7.5).build())).build()).build();
+        assertEquals(0, CustomScentPricing.requirements(custom).get(ingredient).compareTo(new BigDecimal("15")));
+        assertEquals(6, CustomScentPricing.maxQuantity(custom));
     }
     @Test void variantPricesDoNotAffectThePerMlQuote() {
         var product = ingredient();
@@ -59,14 +63,15 @@ class CustomScentPricingTest {
         assertEquals(45000, pricing.quote(List.of(product), smallRequest).price());
         assertEquals(95000, pricing.quote(List.of(product), request(0)).price());
     }
-    @Test void choosesAnAvailableLargerBottleWhenSmallerVariantCannotCoverRecipe() {
+    @Test void draftIngredientWithMixingStockDoesNotNeedAnyRetailVariant() {
         var product = ingredient();
-        product.getProductMils().getFirst().setStockQuantity(1);
-        var large = ProductMil.builder().id(3L).product(product).mil(50).price(500000.0).stockQuantity(1).isActive(true).build();
-        product.setProductMils(List.of(product.getProductMils().getFirst(), large));
+        product.setProductMils(List.of());
+        product.setStatus(ProductStatus.DRAFT);
+        assertTrue(CustomScentPricing.isMixingIngredient(product));
+        assertFalse(RecommendationEligibility.isPublic(product));
         var quote = pricing.quote(List.of(product), request(0));
         assertEquals(95000, quote.price());
-        assertEquals(3L, quote.ingredients().getFirst().getId());
+        assertEquals(3, quote.stockQuantity());
     }
 
     @Test void retailProductWithoutMixingPriceCannotBeUsedForBlending() {
@@ -106,5 +111,15 @@ class CustomScentPricingTest {
         for (String value : new String[]{"0", "-1", "1.12345", "1000000000000000"}) {
             assertThrows(ResponseStatusException.class, () -> CustomScentPricing.validateMixingPrice(new BigDecimal(value)));
         }
+    }
+
+    @Test void mixingStockIsIndependentOfSoldOutOrDisabledRetailVariants() {
+        var product = ingredient();
+        product.getProductMils().getFirst().setStockQuantity(0);
+        product.getProductMils().getFirst().setActive(false);
+        assertEquals(3, pricing.quote(List.of(product), request(0)).stockQuantity());
+        assertEquals(0, product.getProductMils().getFirst().getStockQuantity());
+        assertEquals(0, CustomScentPricing.validateMixingStock(BigDecimal.ZERO).signum());
+        assertThrows(ResponseStatusException.class, () -> CustomScentPricing.validateMixingStock(new BigDecimal("-1")));
     }
 }

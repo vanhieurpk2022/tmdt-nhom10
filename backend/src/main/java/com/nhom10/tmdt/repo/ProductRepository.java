@@ -101,7 +101,8 @@ WHERE f.id = :factoryId
                 (SELECT MIN(image.imageUrl) FROM ProductImage image WHERE image.product = p AND image.isThumbnail = true),
                 (SELECT MIN(image.imageUrl) FROM ProductImage image WHERE image.product = p)
             ),
-            p.mixingPricePerMl
+            p.mixingPricePerMl,
+            p.mixingStockMl
         )
         FROM Product p
         LEFT JOIN p.category c
@@ -118,4 +119,9 @@ WHERE f.id = :factoryId
     long countDistinctFactories();
 
     long countByFactoryId(Long factoryId);
+
+    @org.springframework.data.rest.core.annotation.RestResource(exported = false)
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id")
+    Optional<Product> lockById(@Param("id") Long id);
 }

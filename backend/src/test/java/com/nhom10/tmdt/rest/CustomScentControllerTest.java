@@ -55,7 +55,7 @@ class CustomScentControllerTest {
     private Product ingredient(long id) {
         Product product = Product.builder().id(id).name("Tinh dầu " + id).factory(factory)
                 .productType(ProductType.NORMAL).status(ProductStatus.ACTIVE).price(100000.0)
-                .mixingPricePerMl(new BigDecimal("10000")).build();
+                .mixingPricePerMl(new BigDecimal("10000")).mixingStockMl(new BigDecimal("100")).build();
         product.setProductMils(List.of(ProductMil.builder().id(id + 100).product(product).mil(10).price(100000.0).stockQuantity(10).isActive(true).build()));
         return product;
     }
@@ -122,6 +122,7 @@ class CustomScentControllerTest {
         assertEquals(List.of(30.0, 50.0, 20.0), recipe.getItems().stream().map(ProductCustomItem::getPercentage).toList());
         assertEquals(List.of(9.0, 15.0, 6.0), recipe.getItems().stream().map(ProductCustomItem::getVolumeM1).toList());
         recipe.getItems().forEach(item -> assertSame(recipe, item.getProductCustom()));
+        recipe.getItems().forEach(item -> assertNull(item.getIngredientMil()));
         verify(productCustomItemRepo).saveAll(recipe.getItems());
         assertEquals(30L, response.productId());
         assertEquals(40L, response.productMilId());

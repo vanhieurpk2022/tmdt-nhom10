@@ -274,12 +274,12 @@ export function FactoryProductDetails() {
                     <div className="border rounded-3 bg-white p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
                             <div className="fw-semibold mb-1">
-                                {isPublished ? "Sản phẩm đang mở bán" : "Sản phẩm chưa công khai"}
+                                {isPublished ? "Sản phẩm đang mở bán lẻ" : "Sản phẩm chưa mở bán lẻ"}
                             </div>
                             <div className="small text-secondary">
                                 {isPublished
                                     ? "Giữ ít nhất một biến thể đang bật với dung tích và giá hợp lệ để sản phẩm được hiển thị."
-                                    : "Thêm biến thể, giá và số lượng lớn hơn 0, sau đó bấm Mở bán để hiển thị sản phẩm cho khách hàng."}
+                                    : "Thêm biến thể, giá và số lượng lớn hơn 0, sau đó bấm Mở bán để hiển thị trên trang chủ và trang Sản phẩm."}
                             </div>
                         </div>
                         {!isPublished && (

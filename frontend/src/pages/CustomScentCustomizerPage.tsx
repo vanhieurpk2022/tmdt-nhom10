@@ -50,6 +50,8 @@ export default function CustomScentCustomizerPage() {
     const { user } = useAuth();
     const { showCartNotice, refreshCart } = useCart();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const factorySelectRef = useRef<HTMLSelectElement>(null);
+    const scentRequestRef = useRef(0);
 
     // Lấy ID sản phẩm nếu được chuyển sang từ nút "Xem" (hỗ trợ cả param 'id', 'customizerid', 'customizerId', route param)
     const targetCustomId =
@@ -69,6 +71,8 @@ export default function CustomScentCustomizerPage() {
     // State cho Form chế tác
     const [selectedFactoryId, setSelectedFactoryId] = useState<number | null>(null);
     const [factoryScents, setFactoryScents] = useState<ScentProductFromDb[]>([]);
+    const [isLoadingScents, setIsLoadingScents] = useState(false);
+    const [formError, setFormError] = useState("");
     const [customProductName, setCustomProductName] = useState<string>("");
     const [totalVolumeMl, setTotalVolumeMl] = useState<number>(30);
     const [customNotes, setCustomNotes] = useState<string>("");
@@ -103,8 +107,7 @@ export default function CustomScentCustomizerPage() {
                         setTotalVolumeMl(detail.totalVolumeMl || 30);
                         setCustomNotes(""); // Không nạp ghi chú cũ, để người dùng tự nhập
 
-                        const resolvedFactoryId =
-                            detail.factoryId || (factoriesRes.length > 0 ? factoriesRes[0].id : null);
+                        const resolvedFactoryId = detail.factoryId;
                         if (resolvedFactoryId) {
                             setSelectedFactoryId(resolvedFactoryId);
                             // Tải trước nguyên liệu của đúng xưởng để dropdown nạp chính xác
@@ -130,12 +133,9 @@ export default function CustomScentCustomizerPage() {
                         }
                     } catch (err) {
                         console.error("Lỗi khi nạp chi tiết phối hương:", err);
-                        if (factoriesRes.length > 0) {
-                            const defaultId = factoriesRes[0].id;
-                            setSelectedFactoryId(defaultId);
-                            const scents = await FactoryApiService.getScentsByFactory(defaultId).catch(() => []);
-                            setFactoryScents(scents);
-                        }
+                        setSelectedFactoryId(null);
+                        setFactoryScents([]);
+                        setFormError("Chưa tải được công thức. Bạn chọn xưởng để bắt đầu phối hương mới nhé.");
                     }
                 } else {
                     // Nếu bấm "Tùy chỉnh ngay" -> ĐỂ FORM TRỐNG HOÀN TOÀN
@@ -145,12 +145,8 @@ export default function CustomScentCustomizerPage() {
                     setActiveBottleIndex(1);
                     setTotalVolumeMl(30);
                     setRecipeRows([]); // Form trống nguyên liệu, sẵn sàng bấm [+] thêm dòng
-                    if (factoriesRes.length > 0) {
-                        const defaultId = factoriesRes[0].id;
-                        setSelectedFactoryId(defaultId);
-                        const scents = await FactoryApiService.getScentsByFactory(defaultId).catch(() => []);
-                        setFactoryScents(scents);
-                    }
+                    setSelectedFactoryId(null);
+                    setFactoryScents([]);
                 }
             } catch (error) {
                 console.error("Lỗi tải thông tin khởi tạo:", error);
@@ -162,13 +158,21 @@ export default function CustomScentCustomizerPage() {
 
     // Khi người dùng chủ động đổi xưởng từ dropdown
     const handleFactoryChange = async (newFactoryId: number) => {
-        setSelectedFactoryId(newFactoryId);
+        const requestId = ++scentRequestRef.current;
+        setSelectedFactoryId(newFactoryId || null);
+        setFactoryScents([]);
+        setRecipeRows([]);
+        setQuantity(1);
+        setFormError("");
+        if (!newFactoryId) { setIsLoadingScents(false); return; }
+        setIsLoadingScents(true);
         try {
             const scents = await FactoryApiService.getScentsByFactory(newFactoryId);
-            setFactoryScents(scents);
-            setRecipeRows([]);
+            if (requestId === scentRequestRef.current) setFactoryScents(scents);
         } catch (error) {
-            console.error("Lỗi lấy nguyên liệu của xưởng:", error);
+            if (requestId === scentRequestRef.current) setFormError(toApiError(error).response?.data?.message || "Không tải được mùi hương của xưởng. Bạn thử chọn lại nhé.");
+        } finally {
+            if (requestId === scentRequestRef.current) setIsLoadingScents(false);
         }
     };
 
@@ -182,6 +186,8 @@ export default function CustomScentCustomizerPage() {
         if (recipeRows.length === 0) return false;
         return Math.abs(currentSumMl - totalVolumeMl) <= 0.01;
     }, [currentSumMl, totalVolumeMl, recipeRows.length]);
+    const isRecipeReady = isSumValid && recipeRows.every(row => row.productId != null
+        && factoryScents.some(scent => scent.id === row.productId) && Number.isFinite(row.volumeMl) && row.volumeMl > 0);
 
     const [quote, setQuote] = useState<CustomScentQuote | null>(null);
     const [quoteError, setQuoteError] = useState('');
@@ -190,7 +196,7 @@ export default function CustomScentCustomizerPage() {
         let active = true;
         setQuote(null);
         setQuoteError('');
-        if (!selectedFactoryId || !isSumValid || recipeRows.some(row => !row.productId)) return;
+        if (!selectedFactoryId || !isRecipeReady) return;
         const timer = setTimeout(() => {
             void FactoryApiService.quoteCustom({
                 factoryId: selectedFactoryId, bottleType: 'Chai phối hương', labelDesign: '', totalVolumeMl,
@@ -201,23 +207,28 @@ export default function CustomScentCustomizerPage() {
               .catch(error => { if (active) setQuoteError(toApiError(error).response?.data?.message || 'Chưa lấy được báo giá hoặc nguyên liệu không đủ. Bạn kiểm tra lại công thức nhé.'); });
         }, 300);
         return () => { active = false; clearTimeout(timer); };
-    }, [selectedFactoryId, isSumValid, recipeRows, totalVolumeMl, quoteVersion]);
+    }, [selectedFactoryId, isRecipeReady, recipeRows, totalVolumeMl, quoteVersion]);
     const unitPrice = quote?.price ?? 0;
     const totalPrice = unitPrice * quantity;
 
     // Thêm dòng nguyên liệu mới
     const handleAddIngredientRow = () => {
+        if (!selectedFactoryId) {
+            setFormError("Vui lòng chọn xưởng sản xuất trước khi thêm mùi hương.");
+            factorySelectRef.current?.focus();
+            return;
+        }
+        if (isLoadingScents) { setFormError("Đang tải danh sách mùi hương của xưởng, bạn chờ một chút nhé."); return; }
+        if (factoryScents.length === 0) { setFormError("Xưởng chưa có mùi hương được cấu hình giá/ml và tồn kho nguyên liệu. Bạn chọn xưởng khác nhé."); return; }
+        setFormError("");
         const nextId = `row-${Date.now()}`;
         const remainingMl = Math.max(0, totalVolumeMl - currentSumMl);
-        const availableScent = factoryScents.find(
-            (s) => !recipeRows.some((r) => r.productId === s.id)
-        ) || factoryScents[0];
 
         setRecipeRows((prev) => [
             ...prev,
             {
                 id: nextId,
-                productId: availableScent ? availableScent.id : null,
+                productId: null,
                 volumeMl: remainingMl > 0 ? Number(remainingMl.toFixed(1)) : 0,
             },
         ]);
@@ -418,12 +429,15 @@ export default function CustomScentCustomizerPage() {
 
                         <div className="top-bar-inputs">
                             <div className="factory-select-box">
-                                <label>Tên xưởng</label>
+                                <label htmlFor="customizer-factory">Xưởng sản xuất</label>
                                 <select
+                                    ref={factorySelectRef} id="customizer-factory"
                                     className="detail-input-control"
+                                    aria-invalid={!!formError && !selectedFactoryId}
                                     value={selectedFactoryId || ""}
                                     onChange={(e) => handleFactoryChange(Number(e.target.value))}
                                 >
+                                    <option value="">— Chọn xưởng sản xuất —</option>
                                     {factories.map((f) => (
                                         <option key={f.id} value={f.id}>
                                             {f.name}
@@ -433,17 +447,20 @@ export default function CustomScentCustomizerPage() {
                             </div>
 
                             <div className="custom-name-box">
-                                <label>Tên của sản phẩm custom này</label>
+                                <label htmlFor="customizer-name">Tên công thức phối hương</label>
                                 <input
+                                    id="customizer-name"
                                     type="text"
                                     className="detail-input-control"
-                                    placeholder="Nhập tên sản phẩm phối hương (vd: Thiên nhiên gỗ)..."
+                                    placeholder="VD: Hương gỗ thư giãn"
                                     value={customProductName}
                                     onChange={(e) => setCustomProductName(e.target.value)}
                                 />
                             </div>
                         </div>
                     </div>
+
+                    {formError && <div className="customizer-feedback" role="alert">{formError}</div>}
 
                     {/* Bố cục 2 Cột */}
                     <div className="detail-content-columns">
@@ -528,7 +545,7 @@ export default function CustomScentCustomizerPage() {
                                         type="button"
                                         className="btn-add-ingredient"
                                         onClick={handleAddIngredientRow}
-                                        title="Thêm dòng sản phẩm"
+                                        title="Thêm mùi hương" aria-label="Thêm mùi hương"
                                     >
                                         <FontAwesomeIcon icon={faPlus} />
                                     </button>
@@ -556,7 +573,7 @@ export default function CustomScentCustomizerPage() {
                                             setTotalVolumeMl(isNaN(val) || val <= 0 ? 30 : val);
                                         }}
                                     />
-                                    <span>Ml</span>
+                                    <span>ml</span>
                                 </div>
                             </div>
 
@@ -565,14 +582,16 @@ export default function CustomScentCustomizerPage() {
                                 {recipeRows.length === 0 ? (
                                     <div className="p-4 text-center border rounded-3 bg-light text-muted">
                                         <p className="mb-2 fw-semibold">Chưa có nguyên liệu nào trong công thức.</p>
-                                        <p className="small mb-3">{factoryScents.length === 0
-                                            ? "Xưởng chưa có mùi hương còn hàng và được cấu hình giá phối/ml. Bạn chọn xưởng khác hoặc quay lại sau nhé."
+                                        <p className="small mb-3">{!selectedFactoryId
+                                            ? "Chọn xưởng sản xuất trước, sau đó thêm các mùi hương cho công thức của bạn."
+                                            : isLoadingScents ? "Đang tải mùi hương của xưởng..."
+                                            : factoryScents.length === 0
+                                            ? "Xưởng chưa có mùi hương được cấu hình giá phối/ml và tồn kho nguyên liệu. Bạn chọn xưởng khác hoặc quay lại sau nhé."
                                             : "Bấm nút + ở trên để thêm mùi hương từ sản phẩm thường của xưởng."}</p>
                                         <button
                                             type="button"
                                             className="btn btn-sm btn-outline-primary fw-semibold"
                                             onClick={handleAddIngredientRow}
-                                            disabled={factoryScents.length === 0}
                                         >
                                             <FontAwesomeIcon icon={faPlus} className="me-1" />
                                             Thêm nguyên liệu đầu tiên
@@ -596,7 +615,7 @@ export default function CustomScentCustomizerPage() {
                                                     }
                                                 >
                                                     <option value="" disabled>
-                                                        -- Chọn sản phẩm tiêu chuẩn --
+                                                        — Chọn mùi hương —
                                                     </option>
                                                     {factoryScents.map((scent) => (
                                                         <option key={scent.id} value={scent.id}>
@@ -616,7 +635,7 @@ export default function CustomScentCustomizerPage() {
                                                         value={row.volumeMl}
                                                         onChange={(e) => handleRowVolumeChange(row.id, e.target.value)}
                                                     />
-                                                    <span className="ingredient-ml-unit">Ml</span>
+                                                    <span className="ingredient-ml-unit">ml</span>
                                                 </div>
 
                                                 {/* Badge tỷ lệ % tương ứng */}
@@ -645,22 +664,22 @@ export default function CustomScentCustomizerPage() {
 
                             {/* Trạng thái cân bằng tỷ lệ 100% */}
                             {recipeRows.length > 0 && (
-                                <div className={`recipe-status-bar ${isSumValid ? "valid" : "invalid"}`}>
+                                <div className={`recipe-status-bar ${isRecipeReady ? "valid" : "invalid"}`}>
                                     <span>
                                         <FontAwesomeIcon
-                                            icon={isSumValid ? faCheckCircle : faExclamationTriangle}
+                                            icon={isRecipeReady ? faCheckCircle : faExclamationTriangle}
                                             className="me-2"
                                         />
-                                        Đã phối: {currentSumMl.toFixed(1)} / {totalVolumeMl} ml (
+                                        Đã phân bổ: {currentSumMl.toFixed(1)} / {totalVolumeMl} ml (
                                         {totalVolumeMl > 0
                                             ? ((currentSumMl / totalVolumeMl) * 100).toFixed(1)
                                             : 0}
                                         %)
                                     </span>
                                     <span>
-                                        {isSumValid
-                                            ? "Tỷ lệ chuẩn 100%"
-                                            : "Cần đảm bảo đủ tỷ lệ 100%"}
+                                        {isRecipeReady ? "Tỷ lệ chuẩn 100%"
+                                            : recipeRows.some(row => !row.productId) ? "Chọn mùi hương cho từng dòng"
+                                            : "Cần đảm bảo đủ tỷ lệ 100% và số ml hợp lệ"}
                                     </span>
                                 </div>
                             )}

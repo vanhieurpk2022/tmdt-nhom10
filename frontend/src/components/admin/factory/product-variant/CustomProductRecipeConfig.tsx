@@ -147,7 +147,8 @@ export function CustomProductRecipeConfig({
     // Các sản phẩm có sẵn có thể chọn (loại trừ chính sản phẩm custom này)
     const selectableProducts = useMemo(() => {
         return availableProducts.filter((p) => p.id !== productId && p.type !== "CUSTOM"
-            && (p.status == null || p.status === "ACTIVE") && p.stock > 0 && (p.mixingPricePerMl ?? 0) > 0);
+            && p.status !== "INACTIVE" && p.status !== "ARCHIVED"
+            && (p.mixingStockMl ?? 0) > 0 && (p.mixingPricePerMl ?? 0) > 0);
     }, [availableProducts, productId]);
 
     // Tổng tỷ lệ % hiện tại

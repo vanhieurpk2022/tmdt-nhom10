@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name="product")
 @Getter
 @Setter
@@ -42,6 +43,9 @@ public class Product {
     /** Giá nguyên liệu cho phối hương, độc lập với giá bán lẻ của các biến thể. */
     @Column(name = "mixing_price_per_ml", precision = 19, scale = 4)
     private BigDecimal mixingPricePerMl;
+
+    @Column(name = "mixing_stock_ml", precision = 19, scale = 4)
+    private BigDecimal mixingStockMl;
 
     @Column(name="total_sold")
     private Long totalSold;

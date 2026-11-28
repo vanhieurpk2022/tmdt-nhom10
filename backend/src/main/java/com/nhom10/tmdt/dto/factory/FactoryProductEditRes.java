@@ -13,6 +13,7 @@ public record FactoryProductEditRes(
                                     ProductStatus status,
                                     String description,
                                     BigDecimal mixingPricePerMl,
-                                    List<String> imageUrls
+                                    List<String> imageUrls,
+                                    BigDecimal mixingStockMl
 ) {
 }

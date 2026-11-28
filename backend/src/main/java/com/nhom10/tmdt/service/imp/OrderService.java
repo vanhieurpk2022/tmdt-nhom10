@@ -125,8 +125,10 @@ public class OrderService {
                 .note(normalizeNote(request.note()))
                 .build();
 
-        allocations.forEach(allocation -> allocation.setOrder(order));
-        order.setInventoryAllocations(allocations);
+        allocations.variants().forEach(allocation -> allocation.setOrder(order));
+        allocations.mixing().forEach(allocation -> allocation.setOrder(order));
+        order.setInventoryAllocations(allocations.variants());
+        order.setMixingInventoryAllocations(allocations.mixing());
         Order savedOrder = orderRepository.saveAndFlush(order);
         List<OrderItem> savedItems = orderItemRepository.saveAllAndFlush(selectedCartItems.stream()
                 .map(item -> toOrderItem(savedOrder, item))

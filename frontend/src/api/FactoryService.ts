@@ -43,6 +43,7 @@ export interface ScentProductFromDb {
     name: string;
     description: string;
     mixingPricePerMl: number;
+    mixingStockMl: number;
     factoryId: number;
     factoryName: string;
     tier?: number | null;

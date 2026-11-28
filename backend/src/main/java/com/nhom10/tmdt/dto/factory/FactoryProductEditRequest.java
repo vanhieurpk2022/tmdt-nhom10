@@ -12,6 +12,7 @@ public record FactoryProductEditRequest(
         ProductType type,
         String description,
         String[] imageUrls,
-        BigDecimal mixingPricePerMl
+        BigDecimal mixingPricePerMl,
+        BigDecimal mixingStockMl
 ) {
 }

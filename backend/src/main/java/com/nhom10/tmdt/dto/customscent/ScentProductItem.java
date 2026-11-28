@@ -8,6 +8,7 @@ public record ScentProductItem(
         BigDecimal mixingPricePerMl,
         Long factoryId,
         String factoryName,
-        Integer tier
+        Integer tier,
+        BigDecimal mixingStockMl
 ) {}
 

@@ -70,6 +70,9 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     private List<InventoryAllocation> inventoryAllocations;
 
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
+    private List<MixingInventoryAllocation> mixingInventoryAllocations;
+
     @OneToMany(mappedBy = "order")
     private List<Refund> refunds;
 

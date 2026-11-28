@@ -16,4 +16,5 @@ public record FactoryProductItem(
         LocalDateTime createdAt,
         String category,
         String thumbnailUrl,
-        BigDecimal mixingPricePerMl) {}
+        BigDecimal mixingPricePerMl,
+        BigDecimal mixingStockMl) {}

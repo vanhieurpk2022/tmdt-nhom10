@@ -309,6 +309,15 @@ export default function FactoryProductPage() {
                     sortFn: "basic",
                 }),
 
+                columnHelper.accessor("mixingStockMl", {
+                    header: "Kho phối (ml)",
+                    cell: info => info.row.original.type === ProductType.CUSTOM ? <span className="text-muted">—</span>
+                        : <span className={`text-nowrap ${!info.getValue() ? "text-secondary" : "fw-semibold"}`}>
+                            {(info.getValue() ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} ml
+                        </span>,
+                    sortFn: "basic",
+                }),
+
                 columnHelper.accessor("stock", {
                     header: "Tồn kho / Khả dụng",
                     cell: (info) => {

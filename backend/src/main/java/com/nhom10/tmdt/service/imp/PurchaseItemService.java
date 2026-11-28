@@ -93,13 +93,11 @@ public class PurchaseItemService {
 
     public int stock(CartItem item) {
         ProductMil variant = variant(item);
-        int stock = variant.isActive() ? variant.getStockQuantity() : 0;
+        if (!variant.isActive()) return 0;
         if (item.getProduct().getProductType() == com.nhom10.tmdt.enums.ProductType.CUSTOM) {
-            for (var entry : CustomScentPricing.requirements(item.getProduct()).entrySet()) {
-                stock = Math.min(stock, entry.getKey().getStockQuantity() / entry.getValue());
-            }
+            return CustomScentPricing.maxQuantity(item.getProduct());
         }
-        return stock;
+        return variant.getStockQuantity();
     }
 
     public void validate(CartItem item) {

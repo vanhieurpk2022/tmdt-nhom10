@@ -14,5 +14,6 @@ public record FactoryProductModalResponse(
                                           ProductStatus status,
                                           String description,
                                           String[] imageUrls,
-                                          BigDecimal mixingPricePerMl) {
+                                          BigDecimal mixingPricePerMl,
+                                          BigDecimal mixingStockMl) {
 }

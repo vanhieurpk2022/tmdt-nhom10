@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NumericFormat } from "react-number-format";
 import { toApiError } from "../../../utils/apiError";
+import './productForm.css';
 import { Modal } from "react-bootstrap";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -40,6 +41,7 @@ const INITIAL_FORM: FactoryProductCreateRequest = {
     description: "",
     imageUrls: [],
     mixingPricePerMl: null,
+    mixingStockMl: 0,
 };
 
 type FormErrors = Partial<Record<keyof FactoryProductCreateRequest, string>>;
@@ -169,6 +171,7 @@ export default function AddProductModal({
                 description: product.description ?? "",
                 imageUrls: 'imageUrls' in product && Array.isArray(product.imageUrls) ? product.imageUrls : [],
                 mixingPricePerMl: product.mixingPricePerMl ?? null,
+                mixingStockMl: product.mixingStockMl ?? 0,
             });
         } else {
             setForm({
@@ -197,6 +200,10 @@ export default function AddProductModal({
         if (form.type === ProductType.NORMAL && form.mixingPricePerMl != null
             && (!Number.isFinite(form.mixingPricePerMl) || form.mixingPricePerMl <= 0)) {
             next.mixingPricePerMl = "Giá phối hương/ml phải lớn hơn 0, hoặc để trống nếu không dùng để phối";
+        }
+        if (form.type === ProductType.NORMAL && form.mixingStockMl != null
+            && (!Number.isFinite(form.mixingStockMl) || form.mixingStockMl < 0)) {
+            next.mixingStockMl = "Tồn kho nguyên liệu phải từ 0 ml trở lên";
         }
 
         setErrors(next);
@@ -228,6 +235,7 @@ export default function AddProductModal({
                 description: form.description || "",
                 categoryId: selected.id,
                 mixingPricePerMl: form.type === ProductType.NORMAL ? form.mixingPricePerMl : null,
+                mixingStockMl: form.type === ProductType.NORMAL ? form.mixingStockMl ?? 0 : null,
                 imageUrls,
             };
 
@@ -237,8 +245,12 @@ export default function AddProductModal({
             } else {
                 const res = await FactoryServiceManager.createProduct(payload);
                 if (form.type === ProductType.NORMAL) {
-                    showToast("Đã lưu bản nháp", "Thêm biến thể, giá và số lượng, sau đó chọn Mở bán để công khai sản phẩm.", "success");
-                    if (res.data.id != null) onCreated?.(res.data.id);
+                    if (form.mixingPricePerMl != null && form.mixingPricePerMl > 0) {
+                        showToast("Đã lưu sản phẩm", "Giá/ml và kho nguyên liệu dùng cho phối hương. Bạn có thể thêm biến thể sau nếu muốn bán lẻ.", "success");
+                    } else {
+                        showToast("Đã lưu bản nháp", "Thêm biến thể, giá và số lượng, sau đó chọn Mở bán để công khai sản phẩm.", "success");
+                        if (res.data.id != null) onCreated?.(res.data.id);
+                    }
                 } else {
                     showToast("Thành công", "Thêm sản phẩm thành công", "success");
                 }
@@ -308,7 +320,7 @@ export default function AddProductModal({
             centered
             scrollable
             backdrop="static"
-            contentClassName="border-0 shadow rounded-4 overflow-hidden"
+            contentClassName="factory-product-modal border-0 shadow rounded-4 overflow-hidden"
         >
             <Modal.Header closeButton className="px-4 py-3 bg-light">
                 <div className="d-flex align-items-center gap-3">
@@ -393,15 +405,27 @@ export default function AddProductModal({
 
                     {/* Thông báo gợi ý cho sản phẩm tùy chỉnh (CUSTOM) */}
                     {form.type === ProductType.NORMAL && (
-                        <div className="col-12">
+                        <div className="col-12 col-md-6">
                             <label htmlFor="product-mixing-price" className="form-label fw-semibold">Giá phối hương / 1 ml</label>
                             <NumericFormat id="product-mixing-price"
                                 className={`form-control ${errors.mixingPricePerMl ? "is-invalid" : ""}`}
-                                placeholder="VD: 2.000 đ/ml" value={form.mixingPricePerMl ?? ""}
+                                placeholder="VD: 30.000đ" value={form.mixingPricePerMl ?? ""}
                                 thousandSeparator="." decimalSeparator="," decimalScale={4} allowNegative={false}
-                                suffix=" đ/ml" onValueChange={value => handleChange("mixingPricePerMl", value.floatValue ?? null)} />
+                                suffix=" đ" onValueChange={value => handleChange("mixingPricePerMl", value.floatValue ?? null)} />
                             {errors.mixingPricePerMl && <div className="invalid-feedback">{errors.mixingPricePerMl}</div>}
-                            <div className="form-text">Để trống nếu sản phẩm không dùng để phối hương. Tiền nguyên liệu = giá/ml × số ml khách chọn.</div>
+                            <div className="form-text">Tiền nguyên liệu = giá/ml × số ml khách chọn. Để trống nếu không dùng để phối.</div>
+                        </div>
+                    )}
+                    {form.type === ProductType.NORMAL && (
+                        <div className="col-12 col-md-6">
+                            <label htmlFor="product-mixing-stock" className="form-label fw-semibold">Kho nguyên liệu phối (ml)</label>
+                            <NumericFormat id="product-mixing-stock"
+                                className={`form-control ${errors.mixingStockMl ? "is-invalid" : ""}`}
+                                placeholder="VD: 1.000 ml" value={form.mixingStockMl ?? ""}
+                                thousandSeparator="." decimalSeparator="," decimalScale={4} allowNegative={false}
+                                suffix=" ml" onValueChange={value => handleChange("mixingStockMl", value.floatValue ?? null)} />
+                            {errors.mixingStockMl && <div className="invalid-feedback">{errors.mixingStockMl}</div>}
+                            <div className="form-text">Lượng nguyên liệu dành riêng cho phối hương, nhập và quản lý độc lập với kho bán lẻ.</div>
                         </div>
                     )}
                     {form.type === ProductType.CUSTOM && (
@@ -534,7 +558,7 @@ export default function AddProductModal({
                     ) : (
                         <>
                             <FontAwesomeIcon icon={faFloppyDisk} className="me-2" />
-                            {isEdit ? "Cập nhật" : form.type === ProductType.NORMAL ? "Lưu và thêm biến thể" : "Lưu sản phẩm"}
+                            {isEdit ? "Cập nhật" : form.type === ProductType.NORMAL && !form.mixingPricePerMl ? "Lưu và thêm biến thể" : "Lưu sản phẩm"}
                         </>
                     )}
                 </button>

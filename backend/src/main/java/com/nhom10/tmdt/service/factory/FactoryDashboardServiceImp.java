@@ -297,6 +297,7 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public FactoryProductResponse factoryProductRes(String email) {
         User user = userRepository.findByEmail(email).orElseThrow(()->new AppException(ErrorCode.NOT_FOUND));
         Long factoryId = user.getFactory().getId();
@@ -316,7 +317,8 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
                         item.createdAt(),
                         item.category(),
                         item.thumbnailUrl(),
-                        item.mixingPricePerMl()
+                        item.mixingPricePerMl(),
+                        item.mixingStockMl()
                 ));
             } else {
                 products.add(item);
@@ -343,25 +345,14 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
             return 0L;
         }
 
-        List<ProductCustomItem> items = productCustomItemRepository.findByProductCustomId(product.getProductCustom().getId());
-        if (items == null || items.isEmpty()) {
+        if (product.getProductCustom().getItems() == null || product.getProductCustom().getItems().isEmpty()) {
             return 0L;
         }
-
-        long minStock = Long.MAX_VALUE;
-        for (ProductCustomItem item : items) {
-            if (item.getProduct() != null) {
-                Long ingStock = productMilRepository.sumStockByProductId(item.getProduct().getId());
-                long stockVal = (ingStock != null) ? ingStock : 0L;
-                if (stockVal < minStock) {
-                    minStock = stockVal;
-                }
-            } else {
-                minStock = 0L;
-            }
+        try {
+            return (long) CustomScentPricing.maxQuantity(product);
+        } catch (org.springframework.web.server.ResponseStatusException invalidRecipe) {
+            return 0L;
         }
-
-        return minStock == Long.MAX_VALUE ? 0L : minStock;
     }
 
     @Override
@@ -394,6 +385,7 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
                     .status(status)
                     .description(request.description())
                     .mixingPricePerMl(type == ProductType.NORMAL ? CustomScentPricing.validateMixingPrice(request.mixingPricePerMl()) : null)
+                    .mixingStockMl(type == ProductType.NORMAL ? CustomScentPricing.validateMixingStock(request.mixingStockMl()) : null)
                     .build();
 
         if (type == ProductType.CUSTOM) {
@@ -434,6 +426,7 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
                 .description(saved.getDescription())
                 .imageUrls(request.imageUrls())
                 .mixingPricePerMl(saved.getMixingPricePerMl())
+                .mixingStockMl(saved.getMixingStockMl())
                 .build();
     }
 
@@ -481,7 +474,7 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
         List<String> imageUrls = productImageRepository.findByProductId(productId).stream()
                 .map(ProductImage::getImageUrl).filter(java.util.Objects::nonNull).toList();
         return new FactoryProductEditRes(p.getId(), p.getName(), category, p.getProductType(), p.getStatus(),
-                p.getDescription(), p.getMixingPricePerMl(), imageUrls);
+                p.getDescription(), p.getMixingPricePerMl(), imageUrls, p.getMixingStockMl());
     }
 
     @Override
@@ -497,8 +490,15 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
     public void updateProductEdit(Long id, FactoryProductEditRequest request) {
         Product p = productRepository.findById(id).orElseThrow(()->new AppException(ErrorCode.NOT_FOUND_PRODUCT));
         access.product(p);
+        if (request.mixingStockMl() != null) {
+            p = productRepository.lockById(id).orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND_PRODUCT));
+        }
         ProductType type = request.type() != null ? request.type() : p.getProductType();
-        p.setMixingPricePerMl(type != ProductType.CUSTOM ? CustomScentPricing.validateMixingPrice(request.mixingPricePerMl()) : null);
+        var mixingPrice = type != ProductType.CUSTOM ? CustomScentPricing.validateMixingPrice(request.mixingPricePerMl()) : null;
+        var mixingStock = type != ProductType.CUSTOM ? CustomScentPricing.validateMixingStock(
+                request.mixingStockMl() == null ? p.getMixingStockMl() : request.mixingStockMl()) : null;
+        p.setMixingPricePerMl(mixingPrice);
+        p.setMixingStockMl(mixingStock);
         p.setDescription(request.description());
         if (request.category() != null && !request.category().isBlank()) {
             Category category = categoryRepository.findByName(request.category());
@@ -616,6 +616,9 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
         }
 
         ProductCustom pc = p.getProductCustom();
+        double recipeVolume = pc.getTotalVolumeMl() != null && pc.getTotalVolumeMl() > 0 ? pc.getTotalVolumeMl() : 30.0;
+        if (!Double.isFinite(recipeVolume)) throw new AppException(ErrorCode.BAD_REQUEST);
+        pc.setTotalVolumeMl(recipeVolume);
         if (request.bottleType() != null && !request.bottleType().isBlank()) {
             pc.setBottleType(request.bottleType());
         }
@@ -638,16 +641,20 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
                         .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND_PRODUCT));
                 access.product(scentProduct);
                 if (!CustomScentPricing.isMixingIngredient(scentProduct)) throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.BAD_REQUEST, "Nguyên liệu cần đang mở bán và có giá phối hương/ml hợp lệ");
-                if (it.volumeMl() == null || !Double.isFinite(it.volumeMl()) || it.volumeMl() <= 0) throw new AppException(ErrorCode.BAD_REQUEST);
-                ProductMil ingredientMil = com.nhom10.tmdt.service.imp.CustomScentPricing.selectVariant(scentProduct, it.volumeMl());
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Nguyên liệu cần có giá/ml và tồn kho phối hợp lệ");
+                if (it.percentage() == null || !Double.isFinite(it.percentage()) || it.percentage() <= 0 || it.percentage() > 100) {
+                    throw new AppException(ErrorCode.BAD_REQUEST);
+                }
+                double volumeMl = it.volumeMl() == null ? java.math.BigDecimal.valueOf(recipeVolume)
+                        .multiply(java.math.BigDecimal.valueOf(it.percentage()))
+                        .divide(java.math.BigDecimal.valueOf(100), 4, java.math.RoundingMode.HALF_UP).doubleValue() : it.volumeMl();
+                if (!Double.isFinite(volumeMl) || volumeMl <= 0) throw new AppException(ErrorCode.BAD_REQUEST);
 
                 ProductCustomItem pci = ProductCustomItem.builder()
                         .productCustom(pc)
                         .product(scentProduct)
-                        .ingredientMil(ingredientMil)
                         .percentage(it.percentage() != null ? it.percentage() : 0.0)
-                        .volumeM1(it.volumeMl() != null ? it.volumeMl() : 0.0)
+                        .volumeM1(volumeMl)
                         .note(it.note())
                         .build();
                 newItems.add(pci);
