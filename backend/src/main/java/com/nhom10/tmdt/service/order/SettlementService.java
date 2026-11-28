@@ -1,6 +1,7 @@
 package com.nhom10.tmdt.service.order;
 
 import com.nhom10.tmdt.enums.*;
+import com.nhom10.tmdt.dto.factory.FactoryBankAccountRequest;
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
 import com.nhom10.tmdt.security.FactoryAccess;
@@ -88,7 +89,7 @@ public class SettlementService {
         long paid = payments.findByFactoryIdOrderByIdDesc(factory.getId()).stream().mapToLong(SettlementPayment::getAmount).sum();
         long remaining = Math.max(0, gross - fee - paid);
         return row("factoryId", factory.getId(), "factoryName", factory.getName(), "shopPhone", factory.getShopPhone(),
-                "bankName", "", "accountNumber", factory.getAccountNumber(), "accountHolder", factory.getAccountHolder(),
+                "bankName", factory.getBankName(), "accountNumber", factory.getAccountNumber(), "accountHolder", factory.getAccountHolder(),
                 "deliveredOrdersCount", rows.size(), "pendingOrdersCount", rows.stream().filter(r -> !(Boolean) r.get("isSettled")).count(),
                 "grossSales", gross, "platformFeeRate", rate, "platformFee", fee, "netPayable", gross - fee,
                 "disbursedAmount", paid, "remainingAmount", remaining,
@@ -107,7 +108,25 @@ public class SettlementService {
 
     private long sum(List<Map<String, Object>> rows, String field) { return rows.stream().mapToLong(r -> (Long) r.get(field)).sum(); }
     public Long currentFactoryId() { return access.currentUser().getFactory().getId(); }
-    public Map<String, Object> currentSummary() { return summary(access.currentUser().getFactory(), null); }
+    public Map<String, Object> currentSummary() {
+        User user = access.currentUser();
+        var result = summary(user.getFactory(), null);
+        result.put("canEditBankAccount", user.getFactoryRole() == FactoryRole.OWNER);
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> updateBankAccount(FactoryBankAccountRequest request) {
+        access.owner();
+        Long factoryId = access.currentUser().getFactory().getId();
+        Factory factory = entityManager.find(Factory.class, factoryId, LockModeType.PESSIMISTIC_WRITE);
+        if (factory == null) throw invalid("Không tìm thấy xưởng");
+        factory.setBankName(request.bankName());
+        factory.setAccountNumber(request.accountNumber());
+        factory.setAccountHolder(request.accountHolder());
+        return row("bankName", factory.getBankName(), "accountNumber", factory.getAccountNumber(),
+                "accountHolder", factory.getAccountHolder());
+    }
 
     public List<Map<String, Object>> history(Long factoryId) {
         var rows = factoryId == null ? payments.findAll() : payments.findByFactoryIdOrderByIdDesc(factoryId);

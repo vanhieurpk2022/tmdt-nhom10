@@ -1,3 +1,4 @@
+import "../css/pages/factory/workspace.css";
 import { useState, useEffect, useCallback } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -6,15 +7,15 @@ import {
     faPercent,
     faReceipt,
     faRotate,
-    faCreditCard,
     faCheckCircle,
     faClock,
-    faLock,
     faSpinner,
     faChevronDown,
     faChevronRight,
 } from "@fortawesome/free-solid-svg-icons";
 import SideBarFactory from "../components/admin/factory/SideBarFactory";
+import BeneficiaryBankCard from "../components/admin/factory/BeneficiaryBankCard";
+import { useToastContext } from "../components/toasts/ToastContext";
 import { FactorySettlementService } from "../api/factory/FactorySettlementService";
 import "../css/pages/dashboard/admin.css";
 import "../css/pages/dashboard/dashboard.css";
@@ -27,6 +28,7 @@ import type {
 const formatVnd = (val?: number) => (val || 0).toLocaleString("vi-VN") + " đ";
 
 export default function FactorySettlementPage() {
+    const { showToast } = useToastContext();
     const [summary, setSummary] = useState<FactorySettlementSummary | null>(null);
     const [orders, setOrders] = useState<FactoryOrderSettlement[]>([]);
     const [history, setHistory] = useState<SettlementHistoryItem[]>([]);
@@ -65,10 +67,11 @@ export default function FactorySettlementPage() {
             }
         } catch (err) {
             console.error("Lỗi khi tải thông tin đối soát giải ngân của xưởng:", err);
+            showToast("Không tải được dữ liệu", "Vui lòng thử làm mới trang giải ngân.", "danger");
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [showToast]);
 
     useEffect(() => {
         loadData();
@@ -90,32 +93,22 @@ export default function FactorySettlementPage() {
     const paginatedOrders = displayedOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-workspace factory-settlement">
             {/* Sidebar Xưởng */}
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh", zIndex: 100 }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-workspace-sidebar"
             >
                 <SideBarFactory isSettlement={true} />
             </aside>
 
             {/* Nội dung chính */}
-            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content overflow-x-auto d-flex flex-column gap-4" style={{ minWidth: 0 }}>
+            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content d-flex flex-column gap-4" style={{ minWidth: 0 }}>
                 {/* Header */}
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div className="factory-page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div>
-                        <h4 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
-                            <span className="badge p-2 rounded-3 bg-danger-subtle text-danger">
-                                <FontAwesomeIcon icon={faHandHoldingDollar} />
-                            </span>
-                            Quản Lý Giải Ngân &amp; Đối Soát Doanh Thu
-                            <span className="badge rounded-pill bg-light text-secondary border fw-normal fs-6">
-                                <FontAwesomeIcon icon={faLock} className="me-1 small" />
-                                Chỉ xem đối soát
-                            </span>
-                        </h4>
+                        <h2 className="fw-bold text-dark mb-1">Giải ngân &amp; đối soát</h2>
                         <p className="text-secondary small mb-0">
-                            Theo dõi doanh thu thực tế, chi phí dịch vụ sàn và lịch sử các đợt giải ngân tiền về tài khoản ngân hàng
+                            Theo dõi doanh thu, phí sàn và các khoản tiền xưởng đã nhận.
                         </p>
                     </div>
 
@@ -132,40 +125,12 @@ export default function FactorySettlementPage() {
                     </div>
                 </div>
 
-                {/* Thẻ Tài Khoản Thụ Hưởng Cố Định (Chỉ xem) */}
-                {summary && (
-                    <div className="bg-white rounded-4 p-3 shadow-sm border border-light-subtle d-flex flex-wrap justify-content-between align-items-center gap-3">
-                        <div className="d-flex align-items-center gap-3">
-                            <span className="badge rounded-circle p-3 bg-primary-subtle text-primary fs-5">
-                                <FontAwesomeIcon icon={faCreditCard} />
-                            </span>
-                            <div>
-                                <div className="text-secondary small fw-semibold">Tài khoản ngân hàng thụ hưởng nhận giải ngân</div>
-                                <div className="d-flex align-items-center gap-2 flex-wrap mt-1">
-                                    <span className="fw-bold text-dark">{summary.bankName}</span>
-                                    <span className="badge bg-light text-dark font-monospace border px-2 py-1">
-                                        STK: {summary.accountNumber}
-                                    </span>
-                                    <span className="badge bg-light text-secondary border px-2 py-1">
-                                        Chủ TK: {summary.accountHolder}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="d-flex align-items-center gap-2">
-                            <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 small fw-semibold">
-                                <FontAwesomeIcon icon={faCheckCircle} className="me-1" />
-                                Tài khoản nhận tiền chính thức
-                            </span>
-                        </div>
-                    </div>
-                )}
+                {summary && <BeneficiaryBankCard summary={summary} onUpdated={account => setSummary(current => current ? { ...current, ...account } : current)} />}
 
                 {/* 4 Thẻ KPI Tài chính Đối Soát */}
-                <div className="row g-3">
+                <div className="row g-3 factory-financial-stats">
                     {/* Thẻ 1: Tổng tiền hàng hoàn tất */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -187,7 +152,7 @@ export default function FactorySettlementPage() {
                     </div>
 
                     {/* Thẻ 2: Phí dịch vụ sàn */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -209,7 +174,7 @@ export default function FactorySettlementPage() {
                     </div>
 
                     {/* Thẻ 3: Thực tế xưởng nhận */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -231,7 +196,7 @@ export default function FactorySettlementPage() {
                     </div>
 
                     {/* Thẻ 4: Đã nhận / Còn lại */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -278,7 +243,7 @@ export default function FactorySettlementPage() {
                         </div>
                     </div>
 
-                    <div className="card-body p-3 p-lg-4 d-flex flex-column" style={{ minHeight: "580px" }}>
+                    <div className="card-body p-3 p-lg-4 d-flex flex-column">
                         {/* TAB 1: Danh Sách Đơn Hàng Đối Soát */}
                         {activeTab === "orders" && (
                             <div>
@@ -381,7 +346,7 @@ export default function FactorySettlementPage() {
                                 ) : displayedOrders.length === 0 ? (
                                     <div
                                         className="text-center py-5 text-secondary d-flex flex-column justify-content-center align-items-center"
-                                        style={{ minHeight: "360px" }}
+                                        style={{ minHeight: "200px" }}
                                     >
                                         <div className="fs-1 mb-2">🎉</div>
                                         <div className="fw-semibold text-dark fs-6 mb-1">

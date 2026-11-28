@@ -15,7 +15,6 @@ import {
     faTrash,
     faCloudArrowUp,
     faImage,
-    faCirclePlus,
     faDownload,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -197,150 +196,85 @@ function ProductOverview<TData extends RowData>({
 
     return (
         <section className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
-            {/* Header Tabs: Tách riêng Sản phẩm Tiêu chuẩn & Sản phẩm Custom */}
-            <div className="p-3 p-lg-4 border-bottom bg-white">
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                    <div className="nav nav-pills gap-2 p-1 bg-light rounded-pill border">
-                        <button
-                            type="button"
-                            className={`nav-link py-2 px-4 rounded-pill fw-semibold d-flex align-items-center gap-2 border-0 ${
-                                activeTab === "NORMAL"
-                                    ? "active bg-danger text-white shadow-sm"
-                                    : "text-secondary hover-bg-white"
-                            }`}
-                            onClick={() => {
-                                onTabChange("NORMAL");
-                                setSearch("");
-                                table.setGlobalFilter("");
-                            }}
-                            style={{ cursor: "pointer", transition: "all 0.2s ease" }}
-                        >
-                            <FontAwesomeIcon icon={faBoxOpen} />
-                            <span>Sản phẩm Tiêu Chuẩn</span>
-                            <span
-                                className={`badge rounded-pill ms-1 ${
-                                    activeTab === "NORMAL"
-                                        ? "bg-white text-danger"
-                                        : "bg-secondary-subtle text-secondary"
-                                }`}
-                                style={{ fontSize: "11px" }}
-                            >
-                                {normalCount}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`nav-link py-2 px-4 rounded-pill fw-semibold d-flex align-items-center gap-2 border-0 ${
-                                activeTab === "CUSTOM"
-                                    ? "text-white shadow-sm"
-                                    : "text-secondary hover-bg-white"
-                            }`}
-                            style={{
-                                cursor: "pointer",
-                                transition: "all 0.2s ease",
-                                backgroundColor: activeTab === "CUSTOM" ? "#7c3aed" : "transparent",
-                            }}
-                            onClick={() => {
-                                onTabChange("CUSTOM");
-                                setSearch("");
-                                table.setGlobalFilter("");
-                            }}
-                        >
-                            <FontAwesomeIcon icon={faFlask} />
-                            <span>Sản phẩm Phối Hương (Custom)</span>
-                            <span
-                                className={`badge rounded-pill ms-1 ${
-                                    activeTab === "CUSTOM"
-                                        ? "bg-white"
-                                        : "bg-purple-subtle text-purple-emphasis"
-                                }`}
-                                style={{
-                                    fontSize: "11px",
-                                    color: activeTab === "CUSTOM" ? "#7c3aed" : undefined,
-                                }}
-                            >
-                                {customCount}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`nav-link py-2 px-4 rounded-pill fw-semibold d-flex align-items-center gap-2 border-0 ${
-                                activeTab === "DEFAULT_LABEL"
-                                    ? "text-white shadow-sm"
-                                    : "text-secondary hover-bg-white"
-                            }`}
-                            style={{
-                                cursor: "pointer",
-                                transition: "all 0.2s ease",
-                                backgroundColor: activeTab === "DEFAULT_LABEL" ? "#0284c7" : "transparent",
-                            }}
-                            onClick={() => {
-                                onTabChange("DEFAULT_LABEL");
-                                setSearch("");
-                                table.setGlobalFilter("");
-                            }}
-                        >
-                            <FontAwesomeIcon icon={faWineBottle} />
-                            <span>Nhãn chai mặc định</span>
-                            <span
-                                className={`badge rounded-pill ms-1 ${
-                                    activeTab === "DEFAULT_LABEL"
-                                        ? "bg-white"
-                                        : "bg-info-subtle text-info-emphasis"
-                                }`}
-                                style={{
-                                    fontSize: "11px",
-                                    color: activeTab === "DEFAULT_LABEL" ? "#0284c7" : undefined,
-                                }}
-                            >
-                                {defaultLabelCount + customBottleSamples.length}
-                            </span>
-                        </button>
-                    </div>
-
-                    <div className="d-flex align-items-center gap-2">
-                        <span className="badge rounded-pill bg-light text-dark border px-3 py-2 small">
-                            {activeTab === "DEFAULT_LABEL"
-                                ? `Đang hiển thị ${filteredLabels.length} mẫu nhãn & ${filteredCustomSamples.length} chai mẫu`
-                                : `Đang hiển thị ${totalRows} sản phẩm`}
+            <div className="factory-products-overview-header">
+                <div className="factory-products-tabs" role="group" aria-label="Loại sản phẩm">
+                    <button
+                        type="button"
+                        className={`factory-products-tab ${activeTab === "NORMAL" ? "is-active" : ""}`}
+                        aria-pressed={activeTab === "NORMAL"}
+                        onClick={() => {
+                            onTabChange("NORMAL");
+                            setSearch("");
+                            table.setGlobalFilter("");
+                        }}
+                    >
+                        <FontAwesomeIcon icon={faBoxOpen} />
+                        <span>Sản phẩm</span>
+                        <span className="factory-products-tab-count">
+                            {normalCount}
                         </span>
-                    </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`factory-products-tab ${activeTab === "CUSTOM" ? "is-active" : ""}`}
+                        aria-pressed={activeTab === "CUSTOM"}
+                        onClick={() => {
+                            onTabChange("CUSTOM");
+                            setSearch("");
+                            table.setGlobalFilter("");
+                        }}
+                    >
+                        <FontAwesomeIcon icon={faFlask} />
+                        <span>Phối hương</span>
+                        <span className="factory-products-tab-count">
+                            {customCount}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`factory-products-tab ${activeTab === "DEFAULT_LABEL" ? "is-active" : ""}`}
+                        aria-pressed={activeTab === "DEFAULT_LABEL"}
+                        onClick={() => {
+                            onTabChange("DEFAULT_LABEL");
+                            setSearch("");
+                            table.setGlobalFilter("");
+                        }}
+                    >
+                        <FontAwesomeIcon icon={faWineBottle} />
+                        <span>Nhãn chai</span>
+                        <span className="factory-products-tab-count">
+                            {defaultLabelCount + customBottleSamples.length}
+                        </span>
+                    </button>
                 </div>
 
-                <div className="mt-2 text-secondary small">
-                    {activeTab === "NORMAL" ? (
-                        <span>
-                            🌿 <strong>Sản phẩm Tiêu Chuẩn:</strong> Các dòng tinh dầu đơn hương và sản phẩm đóng chai có sẵn của gian hàng.
-                        </span>
-                    ) : activeTab === "CUSTOM" ? (
-                        <span>
-                            🧪 <strong>Sản phẩm Custom:</strong> Các mẫu tinh dầu phối hương độc quyền theo nốt hương và tỷ lệ công thức tùy biến.
-                        </span>
-                    ) : (
-                        <span>
-                            🏷️ <strong>Nhãn chai mặc định & Chai mẫu:</strong> Danh mục các mẫu tem nhãn chuẩn hóa và bộ sưu tập chai mẫu gợi ý custom (lưu trữ trong <code>product_image</code>).
-                        </span>
-                    )}
-                </div>
+                {isSearching && (
+                    <span className="factory-products-result-count" role="status">
+                        {activeTab === "DEFAULT_LABEL"
+                            ? `${filteredLabels.length} mẫu nhãn · ${filteredCustomSamples.length} chai mẫu`
+                            : `${totalRows} kết quả`}
+                    </span>
+                )}
             </div>
 
             {/* Toolbar Tìm kiếm & Thao tác */}
-            <div className="p-3 p-lg-4 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div className="input-group" style={{ maxWidth: "380px" }}>
+            <div className="factory-products-toolbar">
+                <div className="input-group factory-products-search">
                     <span className="input-group-text bg-white border-end-0 text-secondary">
                         <FontAwesomeIcon icon={faMagnifyingGlass} />
                     </span>
                     <input
                         type="search"
                         className="form-control border-start-0 ps-0"
+                        aria-label="Tìm kiếm sản phẩm và mẫu nhãn"
                         placeholder={
                             activeTab === "NORMAL"
-                                ? "Tìm tên sản phẩm tiêu chuẩn, danh mục..."
+                                ? "Tìm tên sản phẩm..."
                                 : activeTab === "CUSTOM"
-                                    ? "Tìm tên sản phẩm phối hương, nốt hương..."
-                                    : "Tìm tên mẫu nhãn chai, mã thiết kế, chai mẫu..."
+                                    ? "Tìm công thức phối hương..."
+                                    : "Tìm mẫu nhãn, chai mẫu..."
                         }
                         value={search}
                         onChange={(e) => {
@@ -355,6 +289,7 @@ function ProductOverview<TData extends RowData>({
                         <button
                             type="button"
                             className="btn btn-white border border-start-0 bg-white text-secondary"
+                            aria-label="Xóa từ khóa tìm kiếm"
                             onClick={() => {
                                 setSearch("");
                                 if (activeTab !== "DEFAULT_LABEL") {
@@ -367,12 +302,12 @@ function ProductOverview<TData extends RowData>({
                     )}
                 </div>
 
-                <div className="d-flex flex-wrap align-items-center gap-2">
+                <div className="factory-products-toolbar-actions">
                     {/* Nút Xuất danh sách (dùng cho tab Tiêu chuẩn & Custom) */}
                     {onExportCsv && activeTab !== "DEFAULT_LABEL" && (
                         <button
                             type="button"
-                            className="btn btn-outline-secondary bg-white rounded-3 fw-semibold shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2"
+                            className="btn btn-outline-secondary"
                             onClick={onExportCsv}
                         >
                             <FontAwesomeIcon icon={faDownload} />
@@ -380,15 +315,15 @@ function ProductOverview<TData extends RowData>({
                         </button>
                     )}
 
-                    {/* Nút Thêm sản phẩm thường (dành riêng cho tab Sản phẩm Tiêu Chuẩn) */}
+                    {/* Thêm sản phẩm bán lẻ */}
                     {activeTab === "NORMAL" && onProduct && (
                         <button
                             type="button"
                             onClick={() => onProduct(ProductType.NORMAL)}
-                            className="btn btn-danger rounded-3 fw-semibold shadow-sm d-inline-flex align-items-center gap-2 px-3 py-2"
+                            className="btn btn-danger"
                         >
-                            <FontAwesomeIcon icon={faCirclePlus} />
-                            <span>Thêm sản phẩm thường</span>
+                            <FontAwesomeIcon icon={faPlus} />
+                            <span>Thêm sản phẩm</span>
                         </button>
                     )}
 
@@ -397,11 +332,11 @@ function ProductOverview<TData extends RowData>({
                         <button
                             type="button"
                             onClick={() => onProduct(ProductType.CUSTOM)}
-                            className="btn rounded-3 fw-semibold text-white shadow-sm d-inline-flex align-items-center gap-2 px-3 py-2"
+                            className="btn text-white"
                             style={{ backgroundColor: "#7c3aed", borderColor: "#7c3aed" }}
                         >
                             <FontAwesomeIcon icon={faFlask} />
-                            <span>Tạo SP Phối Hương</span>
+                            <span>Tạo phối hương</span>
                         </button>
                     )}
 
@@ -409,7 +344,7 @@ function ProductOverview<TData extends RowData>({
                     {activeTab === "DEFAULT_LABEL" && (
                         <button
                             type="button"
-                            className="btn btn-primary d-inline-flex align-items-center gap-2 shadow-sm rounded-3 fw-semibold px-3 py-2"
+                            className="btn btn-primary"
                             onClick={() => {
                                 setSampleImageUrl("");
                                 setShowAddModal(true);

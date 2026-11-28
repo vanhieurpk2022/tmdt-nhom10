@@ -1,6 +1,7 @@
 package com.nhom10.tmdt.rest;
 
 import com.nhom10.tmdt.dto.ApiResponse;
+import com.nhom10.tmdt.dto.factory.FactoryBankAccountRequest;
 import com.nhom10.tmdt.service.order.SettlementService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,10 @@ public class SettlementController {
     public ApiResponse<Map<String, Object>> record(@Valid @RequestBody SettlementService.Disbursement request, Principal principal) { return new ApiResponse<>(200, "Đã ghi nhận biên nhận chuyển tiền", service.record(request, principal.getName())); }
     @GetMapping("/manager/settlements/summary")
     public ApiResponse<Map<String, Object>> currentSummary() { return new ApiResponse<>(200, "Đối soát xưởng", service.currentSummary()); }
+    @PutMapping("/manager/settlements/bank-account")
+    public ApiResponse<Map<String, Object>> updateBankAccount(@Valid @RequestBody FactoryBankAccountRequest request) {
+        return new ApiResponse<>(200, "Đã cập nhật tài khoản thụ hưởng", service.updateBankAccount(request));
+    }
     @GetMapping("/manager/settlements/orders")
     public ApiResponse<List<Map<String, Object>>> currentOrders() { return new ApiResponse<>(200, "Đơn đủ điều kiện", service.factoryOrders(service.currentFactoryId(), null)); }
     @GetMapping("/manager/settlements/history")

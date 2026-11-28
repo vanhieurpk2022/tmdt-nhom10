@@ -3,6 +3,10 @@ import api from "../api";
 import type { FactorySettlementSummary, FactoryOrderSettlement, SettlementHistoryItem } from "../admin/AdminSettlementService";
 
 export const FactorySettlementService = {
+    updateBankAccount: async (account: FactoryBankAccount, confirmed: boolean): Promise<FactoryBankAccount> => {
+        const response = await api.put<ApiResponse<FactoryBankAccount>>("/manager/settlements/bank-account", { ...account, confirmed });
+        return response.data.data;
+    },
     /**
      * Lấy tóm tắt tình hình giải ngân của riêng xưởng đang đăng nhập (chỉ xem)
      */
@@ -33,4 +37,10 @@ export const FactorySettlementService = {
         return Array.isArray(list) ? list : [];
     },
 };
+
+export interface FactoryBankAccount {
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+}
 

@@ -213,7 +213,7 @@ export default function AdminSettlementPage() {
     const handleOpenDisburseModal = (factory: FactorySettlementSummary) => {
         setSelectedFactoryForDisburse(factory);
         setDisburseAmount(factory.remainingAmount > 0 ? factory.remainingAmount : 0);
-        setDisburseBankName(factory.bankName || "MB Bank");
+        setDisburseBankName(factory.bankName || "");
         setDisburseAccNumber(factory.accountNumber || "");
         setDisburseAccHolder(factory.accountHolder || "");
         setDisburseTxCode(`DISB-${Date.now().toString().slice(-6)}-${factory.factoryId}`);

@@ -4,49 +4,41 @@ import {
     faCircleXmark,
     faTag,
 } from "@fortawesome/free-solid-svg-icons";
-import StatCard from "../dashboard/StartCard";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { FactoryProductStats } from "../../../dto/factory/FactoryProductRes";
 
 interface ProductHeaderProps {
     stats: FactoryProductStats;
-    onProduct?: (type?: string) => void;
-    onExportCsv?: () => void;
 }
 
 export function ProductHeader({ stats }: ProductHeaderProps) {
-    const STAT_CARDS = (stats: FactoryProductStats) => [
-        { label: "TỔNG SẢN PHẨM", value: stats.totalProducts, icon: faBoxOpen, tone: "danger", note: "Tất cả sản phẩm gian hàng" },
-        { label: "ĐANG KINH DOANH", value: stats.forSale, icon: faCircleCheck, tone: "success", note: "Sản phẩm đang mở bán" },
-        { label: "HẾT HÀNG / TỒN THẤP", value: stats.outOfStock, icon: faCircleXmark, tone: "warning", note: "Cần chiết rót / nhập kho" },
-        { label: "TỔNG ĐÃ BÁN", value: stats.totalSold, icon: faTag, tone: "info", note: "Sản phẩm đã xuất bán" },
+    const cards = [
+        { label: "Tổng sản phẩm", value: stats.totalProducts, icon: faBoxOpen, tone: "danger" },
+        { label: "Đang kinh doanh", value: stats.forSale, icon: faCircleCheck, tone: "success" },
+        { label: "Hết hàng / tồn thấp", value: stats.outOfStock, icon: faCircleXmark, tone: "warning" },
+        { label: "Tổng đã bán", value: stats.totalSold, icon: faTag, tone: "info" },
     ] as const;
 
     return (
-        <div className="d-flex flex-column gap-4">
-            {/* Tiêu đề trang */}
-            <header className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <h2 className="fw-bold text-dark mb-1">Quản lý Sản phẩm Gian hàng</h2>
-                    <p className="text-secondary mb-0">
-                        Phân loại rõ sản phẩm tiêu chuẩn, sản phẩm phối hương (Custom) và nhãn chai mặc định.
-                    </p>
-                </div>
+        <div className="factory-products-header">
+            <header className="factory-products-heading">
+                <h2>Quản lý sản phẩm</h2>
+                <p>Sản phẩm bán lẻ, công thức phối hương và mẫu nhãn chai của xưởng.</p>
             </header>
 
-            {/* Thống kê */}
-            <section className="row g-3">
-                {STAT_CARDS(stats).map((card) => (
-                    <div key={card.label} className="col-12 col-sm-6 col-xl-3">
-                        <StatCard
-                            label={card.label}
-                            value={String(card.value)}
-                            icon={card.icon}
-                            tone={card.tone}
-                            note={card.note}
-                        />
+            <dl className="factory-products-stats" aria-label="Thống kê sản phẩm">
+                {cards.map(card => (
+                    <div key={card.label} className="factory-products-stat">
+                        <dt>
+                            {card.label}
+                            <span className={`stat-icon tone-${card.tone}`} aria-hidden="true">
+                                <FontAwesomeIcon icon={card.icon} />
+                            </span>
+                        </dt>
+                        <dd>{card.value.toLocaleString("vi-VN")}</dd>
                     </div>
                 ))}
-            </section>
+            </dl>
         </div>
     );
 }

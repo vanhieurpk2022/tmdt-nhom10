@@ -416,7 +416,7 @@ export default function FactoryProductPage() {
 
             {/* Nội dung chính */}
             <main className="col-12 col-xl-10 admin-content">
-                <div className="p-3 p-lg-4 d-flex flex-column gap-4">
+                <div className="p-3 p-lg-4 factory-products-content">
                     <ProductHeader
                         stats={stats}
                     />

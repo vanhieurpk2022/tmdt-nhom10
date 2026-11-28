@@ -11,12 +11,10 @@ import {
     faTriangleExclamation,
     faChevronLeft,
     faChevronRight,
-    faCoins,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState, useEffect } from "react";
 
-import PageHeader from "./PageHeader";
 import StatCard from "./StartCard";
 import "../../../css/pages/dashboard/dashboard.css";
 import type { AppTable } from "../../table/features";
@@ -34,7 +32,6 @@ interface OperationsOverviewProps<TData extends RowData> {
 }
 
 function OperationsOverview<TData extends RowData>({
-    isShow,
     table,
     pageIndex,
     orders = [],
@@ -75,110 +72,62 @@ function OperationsOverview<TData extends RowData>({
             className="p-4 d-flex flex-column gap-4"
             style={{ backgroundColor: "var(--color-bg-page)", minHeight: "100vh" }}
         >
-            {/* Header Kênh Người Bán */}
-            <PageHeader
-                title="Kênh Người Bán & Đối Tác Gia Công - Mộc Perfume Lab"
-                isShow={isShow}
-            />
+            <header className="factory-page-header">
+                <h1 className="fw-bold mb-1">Tổng quan vận hành</h1>
+                <p className="text-secondary mb-0">Theo dõi doanh thu, đơn hàng và hoạt động của xưởng.</p>
+            </header>
 
-            {/* Dải Thống Kê Doanh Thu & Dòng Tiền Thực Tế Của Xưởng */}
-            <section className="card border-0 shadow-sm rounded-4 bg-white p-3 p-lg-4">
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-3 border-bottom">
-                    <div className="d-flex align-items-center gap-3">
-                        <span className="badge rounded-circle p-3 bg-success-subtle text-success fs-5">
-                            <FontAwesomeIcon icon={faCoins} />
-                        </span>
-                        <div>
-                            <div className="text-secondary small fw-semibold text-uppercase">
-                                Doanh thu Thực tế Nhận được (Net Revenue)
-                            </div>
-                            <div className="d-flex align-items-baseline gap-2">
-                                <h3 className="fw-bold text-success mb-0">
-                                    {formatVnd(netRevenue)}
-                                </h3>
-                                <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small">
-                                    Sau khi trừ 8% phí sàn
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <span className="badge bg-light text-secondary border px-3 py-2 small">
-                            Tổng tiền hàng (Gross): <strong className="text-dark">{formatVnd(grossTotal)}</strong>
-                        </span>
-                        <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 small">
-                            Phí sàn chiết khấu (8%): <strong>-{formatVnd(platformFee)}</strong>
-                        </span>
-                    </div>
+            <section className="card factory-revenue-panel">
+                <div className="factory-revenue-lead">
+                    <span>Doanh thu thực nhận</span>
+                    <strong>{formatVnd(netRevenue)}</strong>
+                    <small>Tiền hàng: {formatVnd(grossTotal)} · Phí sàn (8%): {formatVnd(platformFee)}</small>
                 </div>
-
-                <div className="row g-3">
-                    <div className="col-12 col-md-6">
-                        <div className="p-3 rounded-3 bg-light border border-light-subtle d-flex justify-content-between align-items-center">
-                            <div>
-                                <div className="text-secondary small fw-semibold">Đã được sàn giải ngân về tài khoản</div>
-                                <div className="fs-5 fw-bold text-dark mt-1">{formatVnd(disbursedAmount)}</div>
-                            </div>
-                            <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold small">
-                                Đã thanh toán
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="col-12 col-md-6">
-                        <div className="p-3 rounded-3 bg-light border border-light-subtle d-flex justify-content-between align-items-center">
-                            <div>
-                                <div className="text-secondary small fw-semibold">Số tiền sàn đang giữ (Chờ giải ngân)</div>
-                                <div className="fs-5 fw-bold text-danger mt-1">{formatVnd(pendingAmount)}</div>
-                            </div>
-                            <span className={`badge rounded-pill ${pendingAmount > 0 ? "bg-warning-subtle text-warning-emphasis border border-warning-subtle" : "bg-light text-secondary border"} px-3 py-1 fw-semibold small`}>
-                                {pendingAmount > 0 ? "Chờ đợt đối soát kế tiếp" : "Đã thanh toán đủ"}
-                            </span>
-                        </div>
-                    </div>
-                </div>
+                <dl className="factory-revenue-balances">
+                    <div><dt>Đã giải ngân</dt><dd>{formatVnd(disbursedAmount)}</dd></div>
+                    <div><dt>Chờ giải ngân</dt><dd className="text-danger">{formatVnd(pendingAmount)}</dd></div>
+                </dl>
             </section>
 
             {/* Statistic cards */}
             <section className="row g-3">
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Đơn đặt hàng của Shop"
-                        value={overview ? String(overview.summary.newOrders) : "36"}
+                        value={overview ? String(overview.summary.newOrders) : "0"}
                         icon={faBagShopping}
                         tone="danger"
                         note="đơn mới chờ xác nhận"
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Tỷ lệ giao hàng đúng hạn"
-                        value={overview ? `${overview.summary.onTimeDeliveryRate.toFixed(1)}%` : "96.8%"}
+                        value={overview ? `${overview.summary.onTimeDeliveryRate.toFixed(1)}%` : "0%"}
                         icon={faTruckFast}
                         tone="success"
-                        note="Đạt chuẩn Shop Uy Tín"
+                        note="Tỷ lệ đơn giao trong hạn"
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Đánh giá Gian hàng & Hồ sơ"
-                        value={overview ? `${overview.summary.ratingAverage.toFixed(1)} / 5` : "4.9 / 5"}
+                        value={overview ? `${overview.summary.ratingAverage.toFixed(1)} / 5` : "0 / 5"}
                         icon={faStar}
                         tone="info"
-                        actionText={overview ? `${overview.summary.ratingCount} đánh giá từ khách` : "128 đánh giá từ khách"}
+                        note={overview ? `${overview.summary.ratingCount} đánh giá từ khách` : "Chưa có đánh giá"}
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Trả hàng / Hoàn tiền / Khiếu nại"
-                        value={overview ? String(overview.summary.openDisputes).padStart(2, '0') : "01"}
+                        value={overview ? String(overview.summary.openDisputes).padStart(2, '0') : "0"}
                         icon={faTriangleExclamation}
                         tone="warning"
-                        actionText="Phản hồi khiếu nại"
+                        note="Các yêu cầu đang cần xử lý"
                     />
                 </div>
             </section>
@@ -235,8 +184,8 @@ function OperationsOverview<TData extends RowData>({
                     </div>
 
                     {/* Scrollable table */}
-                    <div className="table-responsive admin-table-scroll">
-                        <table className="table table-hover align-middle mb-0 admin-order-table">
+                    <div className="factory-data-scroll">
+                        <table className="table align-middle mb-0 factory-data-table">
                             <thead>
                                 {table.getHeaderGroups().map((headerGroup) => (
                                     <tr key={headerGroup.id}>

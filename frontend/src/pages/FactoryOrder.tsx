@@ -1,3 +1,4 @@
+import "../css/pages/factory/workspace.css";
 import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -224,11 +225,14 @@ export default function FactoryOrder() {
     // Columns config for TanStack Table
     const columns = columnHelper.columns([
                 columnHelper.accessor("code", {
-                    header: "Mã đơn",
+                    header: "Đơn hàng",
                     cell: (info) => (
-                        <span className="fw-bold text-dark text-nowrap">
-                            {info.getValue() || `#ORD-${info.row.original.id}`}
-                        </span>
+                        <div className="d-flex flex-column gap-1">
+                            <strong>{info.getValue() || `#ORD-${info.row.original.id}`}</strong>
+                            <time className="small text-secondary" dateTime={info.row.original.createdAt}>
+                                {new Date(info.row.original.createdAt).toLocaleDateString("vi-VN")}
+                            </time>
+                        </div>
                     ),
                     sortFn: "alphanumeric",
                 }),
@@ -243,7 +247,7 @@ export default function FactoryOrder() {
                                     {row.customerName || row.recipientName || "Khách vãng lai"}
                                 </span>
                                 {row.customerEmail && (
-                                    <span className="small text-muted">
+                                    <span className="small text-muted text-truncate" title={row.customerEmail}>
                                         <FontAwesomeIcon icon={faEnvelope} className="me-1" />
                                         {row.customerEmail}
                                     </span>
@@ -290,23 +294,11 @@ export default function FactoryOrder() {
                 columnHelper.accessor("totalPrice", {
                     header: "Tổng tiền",
                     cell: (info) => (
-                        <span className="fw-bold text-danger">
-                            {(info.getValue() || 0).toLocaleString("vi-VN")}đ
-                        </span>
+                        <div className="d-flex flex-column gap-1">
+                            <strong className="text-danger">{(info.getValue() || 0).toLocaleString("vi-VN")}đ</strong>
+                            <span className="small text-secondary">{info.row.original.paymentMethod || "COD"}</span>
+                        </div>
                     ),
-                    sortFn: "basic",
-                }),
-
-                columnHelper.accessor("paymentMethod", {
-                    header: "Thanh toán",
-                    cell: (info) => {
-                        const method = info.getValue() || "COD";
-                        return (
-                            <span className="badge bg-light text-dark border px-2.5 py-1 fw-bold">
-                                {method}
-                            </span>
-                        );
-                    },
                     sortFn: "basic",
                 }),
 
@@ -323,28 +315,9 @@ export default function FactoryOrder() {
                     sortFn: "basic",
                 }),
 
-                columnHelper.accessor("createdAt", {
-                    header: "Ngày đặt",
-                    cell: (info) => {
-                        const dateStr = info.getValue();
-                        return (
-                            <span className="small text-secondary text-nowrap">
-                                {dateStr
-                                    ? new Date(dateStr).toLocaleDateString("vi-VN", {
-                                          day: "2-digit",
-                                          month: "2-digit",
-                                          year: "numeric",
-                                      })
-                                    : "Chưa có"}
-                            </span>
-                        );
-                    },
-                    sortFn: "basic",
-                }),
-
                 columnHelper.display({
                     id: "actions",
-                    header: "Hành động",
+                    header: "Thao tác",
                     cell: (info) => {
                         const order = info.row.original;
                         return (
@@ -353,6 +326,7 @@ export default function FactoryOrder() {
                                     type="button"
                                     className="btn btn-sm btn-outline-primary"
                                     title="Xem chi tiết đơn"
+                                    aria-label={`Xem đơn #${order.id}`}
                                     onClick={() => handleViewDetail(order.id)}
                                 >
                                     <FontAwesomeIcon icon={faEye} />
@@ -361,6 +335,7 @@ export default function FactoryOrder() {
                                     type="button"
                                     className="btn btn-sm btn-outline-success"
                                     title="Cập nhật trạng thái"
+                                    aria-label={`Cập nhật đơn #${order.id}`}
                                     onClick={() => handleOpenUpdate(order)}
                                 >
                                     <FontAwesomeIcon icon={faPenToSquare} />
@@ -369,6 +344,7 @@ export default function FactoryOrder() {
                                     type="button"
                                     className="btn btn-sm btn-outline-danger"
                                     title="Hủy đơn hàng"
+                                    aria-label={`Hủy đơn #${order.id}`}
                                     disabled={
                                         order.status === OrderStatus.DELIVERED ||
                                         order.status === OrderStatus.CANCELLED
@@ -394,23 +370,19 @@ export default function FactoryOrder() {
     });
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-workspace factory-orders">
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh", zIndex: 100 }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-workspace-sidebar"
             >
                 <SideBarFactory isOrder={true} />
             </aside>
 
-            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content overflow-x-auto">
+            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content">
                 {/* Header */}
-                <div className="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                <div className="factory-page-header d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
                     <div>
-                        <div className="text-danger fw-semibold small mb-2 text-uppercase letter-spacing">
-                            QUẢN LÝ ĐƠN HÀNG XƯỞNG
-                        </div>
                         <h2 className="fw-bold text-dark mb-1">
-                            Đơn hàng của gian hàng
+                            Đơn hàng
                         </h2>
                         <p className="text-secondary mb-0">
                             Theo dõi, cập nhật tiến độ gia công và giao hàng đến tay người mua.
@@ -443,36 +415,36 @@ export default function FactoryOrder() {
 
                 {/* Statistic cards */}
                 <section className="row g-3 mb-4">
-                    <div className="col-12 col-sm-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="TỔNG ĐƠN HÀNG"
+                            label="Tổng đơn hàng"
                             value={String(stats?.totalOrders ?? totalElements)}
                             icon={faBagShopping}
                             tone="danger"
                             note="Tất cả đơn hàng của xưởng"
                         />
                     </div>
-                    <div className="col-12 col-sm-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="CHỜ XÁC NHẬN"
+                            label="Chờ xác nhận"
                             value={String(stats?.pendingCount ?? 0)}
                             icon={faClock}
                             tone="warning"
                             note="Cần tiếp nhận & xác nhận"
                         />
                     </div>
-                    <div className="col-12 col-sm-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="ĐANG XỬ LÝ"
+                            label="Đang xử lý"
                             value={String((stats?.processingCount ?? 0) + (stats?.deliveringCount ?? 0))}
                             icon={faBoxesPacking}
                             tone="info"
                             note="Đang gia công & vận chuyển"
                         />
                     </div>
-                    <div className="col-12 col-sm-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="ĐÃ GIAO"
+                            label="Đã giao"
                             value={String(stats?.deliveredCount ?? 0)}
                             icon={faCircleCheck}
                             tone="success"
@@ -533,8 +505,9 @@ export default function FactoryOrder() {
                         </div>
 
                         {/* Table using TanStack Table & Sorting */}
-                        <div className="table-responsive admin-table-scroll">
-                            <table className="table table-hover align-middle mb-0">
+                        <div className="factory-data-scroll">
+                            <table className="table align-middle mb-0 factory-data-table factory-orders-table">
+                                <colgroup>{table.getHeaderGroups()[0]?.headers.map(header => <col key={header.id} data-column={header.column.id} />)}</colgroup>
                                 <thead className="table-light text-secondary small text-uppercase">
                                     {table.getHeaderGroups().map((headerGroup) => (
                                         <tr key={headerGroup.id}>
@@ -543,7 +516,7 @@ export default function FactoryOrder() {
                                                 const canSort = header.column.getCanSort();
 
                                                 return (
-                                                    <th key={header.id} className="text-nowrap py-3">
+                                                    <th key={header.id} data-column={header.column.id} className="text-nowrap py-3">
                                                         {header.isPlaceholder ? null : (
                                                             <div
                                                                 className={`d-flex align-items-center gap-2 ${
@@ -596,7 +569,7 @@ export default function FactoryOrder() {
                                         table.getRowModel().rows.map((row) => (
                                             <tr key={row.id}>
                                                 {row.getAllCells().map((cell) => (
-                                                    <td key={cell.id}>
+                                                    <td key={cell.id} data-column={cell.column.id}>
                                                         <table.FlexRender cell={cell} />
                                                     </td>
                                                 ))}

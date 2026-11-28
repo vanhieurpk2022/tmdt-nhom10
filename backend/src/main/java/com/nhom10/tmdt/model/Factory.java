@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name="factory")
 @Getter
 @Setter
@@ -33,6 +34,9 @@ public class Factory {
 
     @Column(name="account_number")
     private String accountNumber;
+
+    @Column(name="bank_name", length=120)
+    private String bankName;
 
     @Column(name="shop_phone")
     private String shopPhone;

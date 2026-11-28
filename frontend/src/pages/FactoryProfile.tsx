@@ -1,3 +1,4 @@
+import "../css/pages/factory/workspace.css";
 import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -160,23 +161,19 @@ export default function FactoryProfile() {
     const initialLetter = (profile?.name?.trim()?.charAt(0) || "M").toUpperCase();
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-workspace factory-profile">
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh", zIndex: 100 }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-workspace-sidebar"
             >
                 <SideBarFactory isProfile={true} />
             </aside>
 
-            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content overflow-x-auto">
+            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content">
                 {/* Header */}
-                <div className="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                <div className="factory-page-header d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
                     <div>
-                        <div className="text-danger fw-semibold small mb-2 text-uppercase tracking-wide">
-                            HỒ SƠ GIAN HÀNG
-                        </div>
                         <h2 className="fw-bold text-dark mb-2">
-                            Thông tin gian hàng
+                            Hồ sơ xưởng
                         </h2>
                         <p className="text-secondary mb-0">
                             Quản lý và cập nhật thông tin gian hàng của bạn trên sàn thương mại điện tử.

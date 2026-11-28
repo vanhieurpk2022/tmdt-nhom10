@@ -16,7 +16,7 @@ export interface FactorySettlementSummary {
     factoryId: number;
     factoryName: string;
     shopPhone: string;
-    bankName: string;
+    bankName: string | null;
     accountNumber: string;
     accountHolder: string;
     deliveredOrdersCount: number;
@@ -28,6 +28,7 @@ export interface FactorySettlementSummary {
     disbursedAmount: number;
     remainingAmount: number;
     status: "PENDING" | "PARTIAL" | "COMPLETED" | "NONE" | string;
+    canEditBankAccount?: boolean;
 }
 
 export interface OrderItemDetail {
