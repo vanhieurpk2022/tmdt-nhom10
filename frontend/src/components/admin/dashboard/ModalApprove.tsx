@@ -1,6 +1,7 @@
 import { DataTableApprove } from "./DataTableApprove";
 import { ShieldCheck } from "react-bootstrap-icons";
 import { Modal } from "react-bootstrap";
+import AdminDialog from "../AdminDialog";
 import type { FactoryRegisterResponse } from "../../../dto/factory/FactoryRegister";
 
 
@@ -15,17 +16,17 @@ interface ModalApproveProps {
 export function ModalApprove({ show, onClose, list, onChanged }: ModalApproveProps) {
     return (
 
-        <Modal show={show} onHide={onClose} size="xl" centered scrollable>
-            <Modal.Header closeButton>
+        <AdminDialog show={show} onClose={onClose} titleId="admin-approve-title" className="admin-approve-dialog">
+            <Modal.Header closeButton closeLabel="Đóng">
                 <div className="d-flex flex-row align-items-center gap-3">
                     <div
-                        className="d-flex align-items-center justify-content-center flex-shrink-0 border border-danger-subtle bg-danger-subtle rounded-3"
+                        className="admin-dialog-icon d-flex align-items-center justify-content-center"
                         style={{ width: 44, height: 44 }}
                     >
                         <ShieldCheck size={22} color="#e11d48" />
                     </div>
-                    <Modal.Title as="h5" className="m-0">
-                        Phê duyệt hồ sơ xưởng gia công mới
+                    <Modal.Title as="h5" id="admin-approve-title" className="m-0">
+                        Phê duyệt xưởng
                     </Modal.Title>
                     <span
                         className="d-inline-flex align-items-center gap-2 rounded-pill border fw-semibold px-2 py-1"
@@ -40,6 +41,10 @@ export function ModalApprove({ show, onClose, list, onChanged }: ModalApprovePro
             <Modal.Body>
                 <DataTableApprove list={list} onChanged={onChanged} />
             </Modal.Body>
-        </Modal>
+            <Modal.Footer>
+                <span className="small text-secondary me-auto">{list.length} hồ sơ chờ duyệt</span>
+                <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Đóng</button>
+            </Modal.Footer>
+        </AdminDialog>
     );
 }

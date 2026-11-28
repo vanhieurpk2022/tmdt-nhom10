@@ -1,0 +1,109 @@
+.admin-dialog { font-family: Inter, system-ui, sans-serif; color: #1e293b; font-size: 13px; padding-right: 0 !important; }
+.admin-dialog .modal-dialog { width: calc(100% - 32px); max-width: 1080px; margin: 16px auto; min-height: calc(100dvh - 32px); height: calc(100dvh - 32px); }
+.admin-dialog-compact .modal-dialog { max-width: 760px; }
+.admin-dialog .modal-content { max-height: calc(100dvh - 32px); border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 20px 60px #0f172a24; overflow: hidden; }
+.admin-dialog .modal-content > form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.admin-dialog .modal-header { flex-shrink: 0; align-items: center !important; gap: 12px; padding: 16px 18px !important; border-bottom: 1px solid #e2e8f0 !important; background: #fff !important; color: #1e293b !important; }
+.admin-dialog .modal-title { margin: 0; font-size: 18px !important; line-height: 1.35; font-weight: 600 !important; color: #1e293b !important; overflow-wrap: anywhere; }
+.admin-dialog .modal-header .text-white { color: #1e293b !important; }
+.admin-dialog .modal-header .text-white-50 { color: #64748b !important; }
+.admin-dialog .modal-header > :first-child { min-width: 0; }
+.admin-dialog .modal-header .small { overflow-wrap: anywhere; }
+.admin-dialog .admin-dialog-header-info { flex: 1; min-width: 0; }
+.admin-dialog .admin-dialog-header-info > div { flex-wrap: wrap; }
+.admin-dialog .admin-dialog-header-copy { flex: 1; min-width: 0; }
+.admin-dialog .admin-dialog-header-copy > div { flex-wrap: wrap; }
+.admin-dialog .admin-dialog-icon { width: 36px !important; height: 36px !important; flex-shrink: 0; background: #fff1f4 !important; color: #e11d48 !important; border-radius: 9px !important; }
+.admin-dialog .admin-dialog-icon svg { font-size: 16px !important; color: #e11d48 !important; }
+.admin-dialog .modal-header .small { font-size: 11px; line-height: 1.5; }
+.admin-dialog .modal-header .btn-close { flex-shrink: 0; width: 14px; height: 14px; filter: none !important; opacity: .6; padding: 8px; margin-left: auto !important; }
+.admin-dialog .modal-header .btn-outline-light { color: #475569; border-color: #cbd5e1; }
+.admin-dialog .modal-header .btn-outline-light:hover { color: #1e293b; background: #f1f5f9; }
+.admin-dialog .admin-dialog-toolbar { flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 18px !important; background: #fff; border-bottom: 1px solid #e2e8f0; }
+.admin-dialog :is(.nav-pills, .detail-nav-tabs) { display: flex; flex-wrap: wrap; gap: 4px !important; }
+.admin-dialog :is(.nav-link, .detail-tab-btn) { border: 0 !important; border-radius: 7px !important; padding: 7px 10px !important; font-size: 13px; line-height: 20px; font-weight: 500 !important; color: #64748b; background: transparent; }
+.admin-dialog :is(.nav-link.active, .detail-tab-btn.active) { background: #fff1f4 !important; color: #e11d48 !important; }
+.admin-dialog :is(.nav-link:hover, .detail-tab-btn:hover) { background: #f1f5f9; }
+.admin-dialog .modal-body { min-height: 0; max-height: none !important; flex: 1 1 auto; padding: 18px !important; overflow-y: auto; background: #f8fafc !important; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.admin-dialog .row { --bs-gutter-x: 16px; --bs-gutter-y: 16px; }
+.admin-dialog .card { min-width: 0; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; box-shadow: none !important; }
+.admin-dialog .card-body { padding: 16px !important; }
+.admin-dialog :is(h4, h6) { font-size: 14px !important; }
+.admin-dialog .card .text-uppercase { text-transform: none !important; }
+.admin-dialog .modal-body .small { font-size: 12px; }
+.admin-dialog .modal-body :is(.p-4, .p-md-4, .p-lg-4) { padding: 16px !important; }
+.admin-dialog .modal-body .mb-4 { margin-bottom: 16px !important; }
+.admin-dialog .modal-body .gap-4 { gap: 16px !important; }
+.admin-dialog .form-label { margin-bottom: 6px !important; font-size: 12px; font-weight: 500 !important; color: #475569 !important; }
+.admin-dialog :is(.form-control:not(textarea), .form-select, .input-group-text) { height: 40px; min-height: 40px; margin-bottom: 0; border-color: #dbe2ea; border-radius: 8px; font-size: 13px; }
+.admin-dialog textarea.form-control { min-height: 82px; margin-bottom: 0; border-color: #dbe2ea; border-radius: 8px; font-size: 13px; }
+.admin-dialog :is(.form-control[readonly], .form-control:disabled) { background: #f1f5f9 !important; color: #64748b !important; }
+.admin-dialog .form-text { font-size: 11px; line-height: 1.5; }
+.admin-dialog .btn { min-height: 34px; padding: 6px 12px; border-radius: 8px !important; font-size: 13px !important; box-shadow: none !important; }
+.admin-dialog .btn-link { min-height: auto; }
+.admin-dialog .btn-close { min-height: 0; }
+.admin-dialog .table-responsive { max-height: 360px; overflow: auto; }
+.admin-dialog table { width: 100%; font-size: 12px; }
+.admin-dialog :is(th, td) { padding: 10px 12px; vertical-align: middle; overflow-wrap: anywhere; }
+.admin-dialog th { position: sticky; top: 0; z-index: 1; background: #f8fafc !important; color: #64748b; font-size: 11px; font-weight: 600; }
+.admin-dialog .modal-footer { flex-shrink: 0; gap: 8px; padding: 12px 18px !important; background: #fff !important; border-top: 1px solid #e2e8f0 !important; }
+.admin-dialog .modal-footer .btn { margin: 0; }
+.admin-dialog .modal-footer .small { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.admin-product-dialog .modal-body img { max-width: 100%; object-fit: contain !important; }
+.admin-product-dialog table { min-width: 540px; }
+.admin-product-dialog .admin-product-summary h5 { font-size: 16px; }
+.admin-order-dialog .modal-body > .card:first-child .row > .col-3 { min-width: 0; }
+.admin-customer-dialog .customer-detail-avatar { width: 42px; height: 42px; font-size: 18px; border-radius: 10px; box-shadow: none; }
+.admin-customer-dialog .detail-metrics-strip { margin-bottom: 14px !important; padding: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; }
+.admin-customer-dialog .detail-metric-label { font-size: 10px; letter-spacing: 0; }
+.admin-customer-dialog .detail-metric-val { font-size: 17px; }
+.admin-customer-dialog .detail-nav-tabs { margin-bottom: 16px !important; padding-bottom: 8px; }
+.admin-customer-dialog .modal-header .text-muted { flex-wrap: wrap; }
+.admin-disburse-dialog .modal-body { gap: 14px !important; }
+.admin-disburse-dialog .admin-disburse-amount { height: 46px; font-size: 22px !important; }
+.admin-disburse-dialog .alert-info { margin: 0 !important; padding: 10px 12px; border: 1px solid #dbeafe; background: #eff6ff; color: #475569; font-size: 12px; }
+.admin-approve-dialog .modal-body { background: #fff !important; }
+.admin-approve-dialog .admin-approval-header { padding: 0 0 12px !important; }
+.admin-approve-dialog .admin-approval-header :is(h5, .badge) { display: none; }
+.admin-approve-dialog .admin-approval-toolbar { padding: 12px 0 !important; }
+.admin-approve-dialog .workshop-table { min-width: 720px; }
+.admin-approve-dialog .card { border: 0 !important; }
+.admin-approve-dialog .modal-body > .card > .card-body { padding: 0 !important; }
+.admin-approve-dialog td.py-5 { padding-block: 32px !important; }
+
+@media (max-width: 767.98px) {
+    .admin-dialog .modal-dialog { width: calc(100% - 16px); height: calc(100dvh - 16px); min-height: calc(100dvh - 16px); margin: 8px auto; }
+    .admin-dialog .modal-content { max-height: calc(100dvh - 16px); }
+    .admin-dialog .modal-header { padding: 14px !important; align-items: flex-start !important; }
+    .admin-dialog .modal-title { font-size: 16px !important; }
+    .admin-dialog .admin-dialog-icon { display: none !important; }
+    .admin-dialog .modal-header > .d-flex { flex-wrap: wrap; gap: 8px !important; }
+    .admin-product-dialog .modal-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .admin-dialog .modal-body { padding: 14px !important; }
+    .admin-dialog .admin-dialog-toolbar { padding: 8px 14px !important; }
+    .admin-dialog .modal-footer { padding: 10px 14px !important; }
+    .admin-dialog .modal-footer > .small { flex-basis: 100%; }
+    .admin-dialog .modal-footer > .d-flex { flex-wrap: wrap; gap: 6px !important; margin-left: auto; }
+    .admin-dialog .admin-dialog-toolbar > .d-flex { flex-wrap: wrap; gap: 6px !important; }
+    .admin-customer-dialog .modal-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .admin-customer-dialog .customer-detail-avatar { display: none; }
+    .admin-customer-dialog .modal-header > .ms-2 { margin-left: auto !important; }
+    .admin-order-dialog .modal-body > .card:first-child .row > .col-3 { width: 50%; }
+    .admin-product-dialog .admin-product-summary { flex-wrap: wrap; gap: 12px !important; }
+    .admin-product-dialog .admin-product-summary > img { width: 64px !important; height: 64px !important; }
+    .admin-disburse-dialog .row > .col-6 { width: 100%; }
+    .admin-disburse-dialog .modal-header h5 { padding-right: 16px; }
+}
+
+@media print {
+    body:has(.admin-dialog) > :not(.admin-dialog) { display: none !important; }
+    .admin-dialog .admin-dialog-toolbar { display: none !important; }
+    .admin-dialog :is(.modal-dialog, .modal-content, .modal-body, .table-responsive) {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+    .admin-product-dialog .modal-body,
+    .admin-product-dialog .modal-body * { visibility: visible !important; }
+}

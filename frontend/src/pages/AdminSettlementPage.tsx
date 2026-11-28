@@ -1,3 +1,4 @@
+import AdminDialog from "../components/admin/AdminDialog";
 import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -819,21 +820,19 @@ export default function AdminSettlementPage() {
 
             {/* Modal Thực hiện Giải ngân */}
             {selectedFactoryForDisburse && (
-                <div
-                    className="modal fade show d-block"
-                    tabIndex={-1}
-                    style={{ backgroundColor: "rgba(0,0,0,0.5)", zIndex: 1055 }}
-                >
-                    <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                <AdminDialog compact busy={submittingDisburse} backdrop="static"
+                    onClose={() => setSelectedFactoryForDisburse(null)}
+                    titleId="admin-disburse-title" className="admin-disburse-dialog">
                             <div className="modal-header bg-danger text-white border-0 px-4 py-3">
-                                <h5 className="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
+                                <h5 id="admin-disburse-title" className="modal-title fw-bold fs-6 d-flex align-items-center gap-2">
                                     <FontAwesomeIcon icon={faHandHoldingDollar} />
-                                    Giải Ngân Cho Xưởng: {selectedFactoryForDisburse.factoryName}
+                                    Giải ngân cho {selectedFactoryForDisburse.factoryName}
                                 </h5>
                                 <button
                                     type="button"
-                                    className="btn-close btn-close-white"
+                                    className="btn-close"
+                                    disabled={submittingDisburse}
+                                    aria-label="Đóng"
                                     onClick={() => setSelectedFactoryForDisburse(null)}
                                 ></button>
                             </div>
@@ -878,7 +877,7 @@ export default function AdminSettlementPage() {
                                     {/* Số tiền muốn giải ngân */}
                                     <div>
                                         <div className="d-flex justify-content-between align-items-center mb-1">
-                                            <label className="form-label small fw-semibold text-dark mb-0">
+                                            <label htmlFor="admin-disburse-amount" className="form-label small fw-semibold text-dark mb-0">
                                                 Số tiền giải ngân đợt này (VNĐ) <span className="text-danger">*</span>
                                             </label>
                                             <button
@@ -890,7 +889,8 @@ export default function AdminSettlementPage() {
                                             </button>
                                         </div>
                                         <NumericFormat
-                                            className="form-control rounded-3 fw-bold text-success fs-5 shadow-none"
+                                            id="admin-disburse-amount"
+                                            className="admin-disburse-amount form-control fw-bold text-success shadow-none"
                                             value={disburseAmount > 0 ? disburseAmount : ""}
                                             onValueChange={(values) => {
                                                 setDisburseAmount(values.floatValue || 0);
@@ -911,37 +911,43 @@ export default function AdminSettlementPage() {
                                     <div className="row g-2">
                                         <div className="col-12">
                                             <div className="d-flex justify-content-between align-items-center mb-1">
-                                                <label className="form-label small fw-semibold text-dark mb-0">Ngân hàng thụ hưởng</label>
+                                                <label htmlFor="admin-disburse-bank" className="form-label small fw-semibold text-dark mb-0">Ngân hàng thụ hưởng</label>
                                                 <span className="badge bg-light text-secondary border fw-normal" style={{ fontSize: "0.72rem" }}>
-                                                    Tài khoản cố định của xưởng
+                                                    Tài khoản của xưởng
                                                 </span>
                                             </div>
                                             <input
                                                 type="text"
                                                 className="form-control form-control-sm rounded-3 shadow-none bg-light text-secondary fw-semibold border-secondary-subtle"
                                                 value={disburseBankName}
+                                                id="admin-disburse-bank"
+                                                placeholder="Chưa cập nhật"
                                                 readOnly
                                                 tabIndex={-1}
                                                 style={{ cursor: "not-allowed" }}
                                             />
                                         </div>
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold text-dark mb-1">Số tài khoản</label>
+                                            <label htmlFor="admin-disburse-account" className="form-label small fw-semibold text-dark mb-1">Số tài khoản</label>
                                             <input
                                                 type="text"
                                                 className="form-control form-control-sm rounded-3 font-monospace shadow-none bg-light text-secondary fw-semibold border-secondary-subtle"
                                                 value={disburseAccNumber}
+                                                id="admin-disburse-account"
+                                                placeholder="Chưa cập nhật"
                                                 readOnly
                                                 tabIndex={-1}
                                                 style={{ cursor: "not-allowed" }}
                                             />
                                         </div>
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold text-dark mb-1">Tên chủ tài khoản</label>
+                                            <label htmlFor="admin-disburse-holder" className="form-label small fw-semibold text-dark mb-1">Tên chủ tài khoản</label>
                                             <input
                                                 type="text"
                                                 className="form-control form-control-sm rounded-3 shadow-none bg-light text-secondary fw-semibold border-secondary-subtle"
                                                 value={disburseAccHolder}
+                                                id="admin-disburse-holder"
+                                                placeholder="Chưa cập nhật"
                                                 readOnly
                                                 tabIndex={-1}
                                                 style={{ cursor: "not-allowed" }}
@@ -952,21 +958,23 @@ export default function AdminSettlementPage() {
                                     {/* Mã giao dịch & Ghi chú */}
                                     <div className="row g-2">
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold text-dark mb-1">Mã tham chiếu GD ngân hàng</label>
+                                            <label htmlFor="admin-disburse-reference" className="form-label small fw-semibold text-dark mb-1">Mã giao dịch ngân hàng</label>
                                             <input
                                                 type="text"
                                                 className="form-control form-control-sm rounded-3 font-monospace shadow-none"
                                                 value={disburseTxCode}
+                                                id="admin-disburse-reference"
                                                 onChange={(e) => setDisburseTxCode(e.target.value)}
                                                 placeholder="Mã chuyển khoản"
                                             />
                                         </div>
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold text-dark mb-1">Ghi chú đối soát</label>
+                                            <label htmlFor="admin-disburse-note" className="form-label small fw-semibold text-dark mb-1">Ghi chú đối soát</label>
                                             <input
                                                 type="text"
                                                 className="form-control form-control-sm rounded-3 shadow-none"
                                                 value={disburseNote}
+                                                id="admin-disburse-note"
                                                 onChange={(e) => setDisburseNote(e.target.value)}
                                                 placeholder="Ghi chú đợt thanh toán"
                                             />
@@ -989,13 +997,11 @@ export default function AdminSettlementPage() {
                                         disabled={submittingDisburse}
                                     >
                                         {submittingDisburse ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheckCircle} />}
-                                        Xác Nhận Giải Ngân
+                                        Xác nhận giải ngân
                                     </button>
                                 </div>
                             </form>
-                        </div>
-                    </div>
-                </div>
+                </AdminDialog>
             )}
 
             {/* Modal Chi Tiết Đơn Hàng Của Xưởng */}
