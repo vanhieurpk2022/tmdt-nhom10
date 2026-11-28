@@ -1,6 +1,7 @@
 package com.nhom10.tmdt.dto.customscent;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 public record CustomScentDetailResponse(
         Long id,
@@ -21,7 +22,8 @@ public record CustomScentDetailResponse(
             String productName,
             Double volumeMl,
             Double percentage,
-            Double price
+            Double price,
+            BigDecimal mixingPricePerMl
     ) {}
 }
 

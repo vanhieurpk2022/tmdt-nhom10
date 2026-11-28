@@ -40,7 +40,7 @@ public class CustomScentController {
     private final CartService cartService;
     private final com.nhom10.tmdt.service.imp.CustomScentPricing pricing;
 
-    public record PriceQuote(double price, int stockQuantity) {}
+    public record PriceQuote(double price, int stockQuantity, double ingredientCost, double bottleFee, double serviceFee) {}
 
     @PostMapping("/quote")
     @Transactional(readOnly = true)
@@ -48,7 +48,8 @@ public class CustomScentController {
         var ingredients = request.items().stream().map(item -> productRepo.findById(item.productId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tìm thấy nguyên liệu"))).toList();
         var quote = pricing.quote(ingredients, request);
-        return new ApiResponse<>(200, "Giá gồm nguyên liệu xuất kho, chai và công phối", new PriceQuote(quote.price(), quote.stockQuantity()));
+        return new ApiResponse<>(200, "Giá gồm nguyên liệu theo ml, chai và công phối",
+                new PriceQuote(quote.price(), quote.stockQuantity(), quote.ingredientCost(), quote.bottleFee(), quote.serviceFee()));
     }
 
     /**
@@ -63,13 +64,12 @@ public class CustomScentController {
         List<Product> products = productRepo.findByFactoryId(factoryId);
 
         List<ScentProductItem> scents = products.stream()
-                .filter(com.nhom10.tmdt.service.imp.RecommendationEligibility::isAvailable)
+                .filter(com.nhom10.tmdt.service.imp.CustomScentPricing::isMixingIngredient)
                 .map(p -> new ScentProductItem(
                         p.getId(),
                         p.getName(),
                         p.getDescription(),
-                        p.getProductMils().stream().filter(com.nhom10.tmdt.service.imp.RecommendationEligibility::isAvailableVariant)
-                                .mapToDouble(v -> v.getBasePrice() == null ? v.getPrice() : v.getBasePrice()).min().orElse(0),
+                        p.getMixingPricePerMl(),
                         factory.getId(),
                         factory.getName(),
                         null))
@@ -164,7 +164,8 @@ public class CustomScentController {
                             item.getProduct().getName(),
                             item.getVolumeM1(),
                             item.getPercentage(),
-                            item.getProduct().getPrice() != null ? item.getProduct().getPrice() : 150000.0
+                            item.getProduct().getPrice(),
+                            item.getProduct().getMixingPricePerMl()
                     ));
                 }
             }
@@ -271,7 +272,7 @@ public class CustomScentController {
                     .product(scentProduct)
                     .ingredientMil(quote.ingredients().get(i))
                     .percentage(itemReq.percentage())
-                    .volumeM1(req.totalVolumeMl() * itemReq.percentage() / 100)
+                    .volumeM1(itemReq.volumeMl())
                     .build());
 
             String cleanScentName = scentProduct.getName().replace("Tinh dầu ", "").replace("Tinh Dầu ", "");
@@ -387,8 +388,7 @@ public class CustomScentController {
     }
 
     private boolean isAvailableIngredient(Product product) {
-        return product.getProductType() == ProductType.NORMAL
-                && (product.getStatus() == null || product.getStatus() == ProductStatus.ACTIVE);
+        return com.nhom10.tmdt.service.imp.CustomScentPricing.isMixingIngredient(product);
     }
 
     private CustomScentShowcaseResponse.CustomScentCardDto toCardDto(Product p) {

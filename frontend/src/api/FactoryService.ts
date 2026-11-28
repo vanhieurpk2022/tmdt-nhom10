@@ -42,7 +42,7 @@ export interface ScentProductFromDb {
     id: number;
     name: string;
     description: string;
-    price: number;
+    mixingPricePerMl: number;
     factoryId: number;
     factoryName: string;
     tier?: number | null;
@@ -99,7 +99,8 @@ export interface CustomScentDetailItem {
     productName: string;
     volumeMl: number;
     percentage: number;
-    price: number;
+    price: number | null;
+    mixingPricePerMl: number | null;
 }
 
 export interface CustomScentDetailData {
@@ -127,9 +128,17 @@ export interface BottleSampleItem {
     uploadedAt?: string;
 }
 
+export interface CustomScentQuote {
+    price: number;
+    stockQuantity: number;
+    ingredientCost: number;
+    bottleFee: number;
+    serviceFee: number;
+}
+
 export const FactoryApiService = {
-    quoteCustom: async (payload: CreateCustomScentPayload): Promise<{ price: number; stockQuantity: number }> => {
-        const res = await api.post<ApiResponse<{ price: number; stockQuantity: number }>>("/custom-scent/quote", payload);
+    quoteCustom: async (payload: CreateCustomScentPayload): Promise<CustomScentQuote> => {
+        const res = await api.post<ApiResponse<CustomScentQuote>>("/custom-scent/quote", payload);
         return res.data.data;
     },
     /** Lấy danh sách tất cả xưởng đối tác */

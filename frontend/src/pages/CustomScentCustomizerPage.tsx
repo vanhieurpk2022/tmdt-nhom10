@@ -19,6 +19,7 @@ import {
     type ScentProductFromDb,
     type BottleSampleItem,
     type CreateCustomScentPayload,
+    type CustomScentQuote,
 } from "../api/FactoryService";
 import { cloudinaryService } from "../api/UploadApi";
 import { useAuth } from "../api/AuthContext";
@@ -182,7 +183,7 @@ export default function CustomScentCustomizerPage() {
         return Math.abs(currentSumMl - totalVolumeMl) <= 0.01;
     }, [currentSumMl, totalVolumeMl, recipeRows.length]);
 
-    const [quote, setQuote] = useState<{ price: number; stockQuantity: number } | null>(null);
+    const [quote, setQuote] = useState<CustomScentQuote | null>(null);
     const [quoteError, setQuoteError] = useState('');
     const [quoteVersion, setQuoteVersion] = useState(0);
     useEffect(() => {
@@ -197,7 +198,7 @@ export default function CustomScentCustomizerPage() {
                 items: recipeRows.map(row => ({ productId: row.productId!, volumeMl: row.volumeMl,
                     percentage: row.volumeMl / totalVolumeMl * 100 })),
             }).then(result => { if (active) setQuote(result); })
-              .catch(() => { if (active) setQuoteError('Chưa lấy được báo giá hoặc nguyên liệu không đủ. Bạn kiểm tra lại công thức nhé.'); });
+              .catch(error => { if (active) setQuoteError(toApiError(error).response?.data?.message || 'Chưa lấy được báo giá hoặc nguyên liệu không đủ. Bạn kiểm tra lại công thức nhé.'); });
         }, 300);
         return () => { active = false; clearTimeout(timer); };
     }, [selectedFactoryId, isSumValid, recipeRows, totalVolumeMl, quoteVersion]);
@@ -564,11 +565,14 @@ export default function CustomScentCustomizerPage() {
                                 {recipeRows.length === 0 ? (
                                     <div className="p-4 text-center border rounded-3 bg-light text-muted">
                                         <p className="mb-2 fw-semibold">Chưa có nguyên liệu nào trong công thức.</p>
-                                        <p className="small mb-3">Bấm nút <strong className="text-primary">+</strong> ở trên để thêm dòng nguyên liệu từ xưởng.</p>
+                                        <p className="small mb-3">{factoryScents.length === 0
+                                            ? "Xưởng chưa có mùi hương còn hàng và được cấu hình giá phối/ml. Bạn chọn xưởng khác hoặc quay lại sau nhé."
+                                            : "Bấm nút + ở trên để thêm mùi hương từ sản phẩm thường của xưởng."}</p>
                                         <button
                                             type="button"
                                             className="btn btn-sm btn-outline-primary fw-semibold"
                                             onClick={handleAddIngredientRow}
+                                            disabled={factoryScents.length === 0}
                                         >
                                             <FontAwesomeIcon icon={faPlus} className="me-1" />
                                             Thêm nguyên liệu đầu tiên
@@ -579,6 +583,7 @@ export default function CustomScentCustomizerPage() {
                                         const percentage = totalVolumeMl > 0
                                             ? ((row.volumeMl / totalVolumeMl) * 100).toFixed(1)
                                             : "0";
+                                        const scent = factoryScents.find(item => item.id === row.productId);
 
                                         return (
                                             <div key={row.id} className="recipe-ingredient-row">
@@ -595,7 +600,7 @@ export default function CustomScentCustomizerPage() {
                                                     </option>
                                                     {factoryScents.map((scent) => (
                                                         <option key={scent.id} value={scent.id}>
-                                                            {scent.name} ({scent.price?.toLocaleString("vi-VN")} đ)
+                                                            {scent.name} ({scent.mixingPricePerMl.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml)
                                                         </option>
                                                     ))}
                                                 </select>
@@ -626,6 +631,12 @@ export default function CustomScentCustomizerPage() {
                                                 >
                                                     <FontAwesomeIcon icon={faMinus} />
                                                 </button>
+                                                {scent && (
+                                                    <div className="small text-secondary" style={{ gridColumn: "1 / -1" }}>
+                                                        {row.volumeMl.toLocaleString("vi-VN")} ml × {scent.mixingPricePerMl.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml
+                                                        {" = "}{(row.volumeMl * scent.mixingPricePerMl).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} đ
+                                                    </div>
+                                                )}
                                             </div>
                                         );
                                     })
@@ -696,7 +707,11 @@ export default function CustomScentCustomizerPage() {
                                 </div>
 
                                 {/* Các nút hành động */}
-                                <small>{quoteError || "Giá gồm nguyên liệu xuất kho theo chai, chai đựng và công phối."}</small>
+                                <div className="small text-secondary w-100">
+                                    {quoteError || (quote
+                                        ? `Mỗi chai: nguyên liệu ${quote.ingredientCost.toLocaleString("vi-VN")} đ + chai đựng ${quote.bottleFee.toLocaleString("vi-VN")} đ + công phối ${quote.serviceFee.toLocaleString("vi-VN")} đ.`
+                                        : "Tiền nguyên liệu tính theo số ml từng mùi, cộng phí chai đựng và công phối.")}
+                                </div>
                                 <div className="recipe-footer-actions">
                                     <button
                                         type="button"

@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,9 +41,11 @@ class FactoryProductPublicationTest {
             return product;
         });
         var response = dashboard.createProduct(new FactoryProductModalRequest("Tinh dầu mới", 1L,
-                ProductType.NORMAL, ProductStatus.ACTIVE, "Mô tả", new String[]{"/image.jpg"}), "owner@example.invalid");
+                ProductType.NORMAL, ProductStatus.ACTIVE, "Mô tả", new String[]{"/image.jpg"}, new BigDecimal("2500")), "owner@example.invalid");
         assertEquals(ProductStatus.DRAFT, response.status());
         assertEquals(42L, response.id());
+        assertEquals(new BigDecimal("2500"), response.mixingPricePerMl());
+        verifyNoInteractions(variants);
     }
 
     @Test void publishingChecksCurrentVariantsAndStockWithoutChangingStatusOnFailure() {
@@ -72,5 +75,55 @@ class FactoryProductPublicationTest {
         assertThrows(ResponseStatusException.class, () -> dashboard.updateFactoryProductMil(7L, new FactoryVariantRequest(10, 90000, 100000, -1)));
         assertEquals(90000.0, variant.getPrice());
         verify(variants, never()).save(any());
+    }
+
+    @Test void editingMixingRateDoesNotModifyAnyRetailVariantOrRetailPrice() {
+        ProductMil variant = ProductMil.builder().id(7L).mil(50).basePrice(500000.0).price(450000.0).stockQuantity(20).build();
+        Product product = Product.builder().id(42L).productType(ProductType.NORMAL).price(450000.0)
+                .productMils(List.of(variant)).build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        dashboard.updateProductEdit(42L, new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL,
+                "Mô tả", null, new BigDecimal("2800.5")));
+        assertEquals(new BigDecimal("2800.5"), product.getMixingPricePerMl());
+        assertEquals(450000.0, product.getPrice());
+        assertEquals(500000.0, variant.getBasePrice());
+        assertEquals(450000.0, variant.getPrice());
+        assertEquals(20, variant.getStockQuantity());
+        verifyNoInteractions(variants);
+    }
+
+    @Test void editFormLoadsExistingImageUrlsAndMixingRate() {
+        Product product = Product.builder().id(42L).mixingPricePerMl(new BigDecimal("1500")).build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        when(images.findByProductId(42L)).thenReturn(List.of(ProductImage.builder().imageUrl("/old.jpg").build()));
+        var response = dashboard.getProductEdit(42L);
+        assertEquals(List.of("/old.jpg"), response.imageUrls());
+        assertEquals(new BigDecimal("1500"), response.mixingPricePerMl());
+    }
+
+    @Test void editedImagesAreSynchronizedWithoutDuplicatingKeptImages() {
+        Product product = Product.builder().id(42L).productType(ProductType.NORMAL).build();
+        ProductImage cover = ProductImage.builder().id(1L).product(product).imageUrl("/cover.jpg").isThumbnail(true).build();
+        ProductImage kept = ProductImage.builder().id(2L).product(product).imageUrl("/kept.jpg").build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        when(images.findByProductId(42L)).thenReturn(List.of(cover, kept));
+        dashboard.updateProductEdit(42L, new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL,
+                "Mô tả", new String[]{"/kept.jpg", "/new.jpg", "/kept.jpg"}, null));
+        assertEquals(2, product.getProductImages().size());
+        assertSame(kept, product.getProductImages().getFirst());
+        assertTrue(kept.isThumbnail());
+        assertEquals(1, product.getProductImages().stream().filter(ProductImage::isThumbnail).count());
+        verify(images).deleteAll(List.of(cover));
+        verifyNoInteractions(variants);
+    }
+
+    @Test void invalidMixingRateDoesNotWriteProductOrImages() {
+        Product product = Product.builder().id(42L).productType(ProductType.NORMAL).mixingPricePerMl(new BigDecimal("2500")).build();
+        when(products.findById(42L)).thenReturn(Optional.of(product));
+        assertThrows(ResponseStatusException.class, () -> dashboard.updateProductEdit(42L,
+                new FactoryProductEditRequest(42L, "Tinh dầu", null, ProductType.NORMAL, "Mô tả", null, new BigDecimal("-1"))));
+        assertEquals(new BigDecimal("2500"), product.getMixingPricePerMl());
+        verify(products, never()).save(any());
+        verifyNoInteractions(variants, images);
     }
 }

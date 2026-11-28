@@ -100,7 +100,8 @@ WHERE f.id = :factoryId
             COALESCE(
                 (SELECT MIN(image.imageUrl) FROM ProductImage image WHERE image.product = p AND image.isThumbnail = true),
                 (SELECT MIN(image.imageUrl) FROM ProductImage image WHERE image.product = p)
-            )
+            ),
+            p.mixingPricePerMl
         )
         FROM Product p
         LEFT JOIN p.category c

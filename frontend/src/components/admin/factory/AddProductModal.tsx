@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { NumericFormat } from "react-number-format";
+import { toApiError } from "../../../utils/apiError";
 import { Modal } from "react-bootstrap";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -37,6 +39,7 @@ const INITIAL_FORM: FactoryProductCreateRequest = {
     type: ProductType.NORMAL,
     description: "",
     imageUrls: [],
+    mixingPricePerMl: null,
 };
 
 type FormErrors = Partial<Record<keyof FactoryProductCreateRequest, string>>;
@@ -55,9 +58,17 @@ function ImageCard({
     badge?: string;
     onRemove: () => void;
 }) {
+    const [failed, setFailed] = useState(false);
     return (
         <div className="position-relative border rounded-3 overflow-hidden bg-white">
-            <img src={src} alt={name} className="w-100" style={{ height: 120, objectFit: "cover" }} />
+            {failed ? (
+                <div className="d-flex align-items-center justify-content-center text-center text-secondary small p-2" style={{ height: 120 }}>
+                    Không xem trước được ảnh này. Bạn chọn ảnh PNG, JPG hoặc WEBP nhé.
+                </div>
+            ) : (
+                <img src={src} alt={name || "Ảnh sản phẩm"} className="w-100 bg-light"
+                    style={{ height: 120, objectFit: "contain" }} onError={() => setFailed(true)} />
+            )}
 
             {badge && (
                 <span className="badge bg-dark-subtle text-dark-emphasis position-absolute bottom-0 start-0 m-1">
@@ -95,7 +106,7 @@ function NewImagePreview({ file, onRemove }: { file: File; onRemove: () => void 
         return () => URL.revokeObjectURL(objectUrl);
     }, [file]);
 
-    if (!url) return null;
+    if (!url) return <div className="border rounded-3 bg-light d-flex align-items-center justify-content-center small text-secondary" style={{ height: 120 }}>Đang tạo ảnh xem trước...</div>;
 
     return (
         <ImageCard
@@ -123,6 +134,8 @@ export default function AddProductModal({
 
     const [images, setImages] = useState<File[]>([]);
     const [isDragging, setIsDragging] = useState(false);
+    const imageInputRef = useRef<HTMLInputElement>(null);
+    const imagePreviewRef = useRef<HTMLDivElement>(null);
 
     const isEdit = !!product;
 
@@ -155,6 +168,7 @@ export default function AddProductModal({
                 type: product.type ?? ProductType.NORMAL,
                 description: product.description ?? "",
                 imageUrls: 'imageUrls' in product && Array.isArray(product.imageUrls) ? product.imageUrls : [],
+                mixingPricePerMl: product.mixingPricePerMl ?? null,
             });
         } else {
             setForm({
@@ -163,6 +177,10 @@ export default function AddProductModal({
             });
         }
     }, [show, product, defaultType]);
+
+    useEffect(() => {
+        if (show && images.length > 0) imagePreviewRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, [show, images.length]);
 
     const handleChange = <K extends keyof FactoryProductCreateRequest>(
         key: K,
@@ -176,6 +194,10 @@ export default function AddProductModal({
         const next: FormErrors = {};
         if (!form.name.trim()) next.name = "Vui lòng nhập tên sản phẩm";
         if (!form.category) next.category = "Vui lòng chọn danh mục";
+        if (form.type === ProductType.NORMAL && form.mixingPricePerMl != null
+            && (!Number.isFinite(form.mixingPricePerMl) || form.mixingPricePerMl <= 0)) {
+            next.mixingPricePerMl = "Giá phối hương/ml phải lớn hơn 0, hoặc để trống nếu không dùng để phối";
+        }
 
         setErrors(next);
         return Object.keys(next).length === 0;
@@ -205,11 +227,12 @@ export default function AddProductModal({
                 ...rest,
                 description: form.description || "",
                 categoryId: selected.id,
+                mixingPricePerMl: form.type === ProductType.NORMAL ? form.mixingPricePerMl : null,
                 imageUrls,
             };
 
             if (isEdit && form.id != null) {
-                await FactoryServiceManager.updateProduct(form.id, payload);
+                await FactoryServiceManager.updateProduct(form.id, { ...payload, category });
                 showToast("Thành công", "Cập nhật sản phẩm thành công", "success");
             } else {
                 const res = await FactoryServiceManager.createProduct(payload);
@@ -225,7 +248,8 @@ export default function AddProductModal({
             onHide();
         } catch (error) {
             console.log(isEdit ? "Lỗi không cập nhật được sản phẩm" : "Lỗi không thêm được sản phẩm", error);
-            showToast("Lỗi", "Không thể lưu sản phẩm. Vui lòng thử lại.", "danger");
+            const failure = toApiError(error);
+            showToast("Lỗi", failure.response?.data?.message || failure.message || "Không thể lưu sản phẩm. Vui lòng thử lại.", "danger");
         } finally {
             setSubmitting(false);
         }
@@ -233,7 +257,15 @@ export default function AddProductModal({
 
     /* ---------- Kéo thả ảnh ---------- */
     const addImages = (files: File[]) => {
-        const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+        const imageFiles = files.flatMap(file => {
+            const extension = file.name.split(".").pop()?.toLowerCase();
+            const inferred = extension === "png" ? "image/png" : extension === "webp" ? "image/webp"
+                : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : "";
+            const type = file.type || inferred;
+            if (!["image/png", "image/jpeg", "image/webp"].includes(type)) return [];
+            return [file.type ? file : new File([file], file.name, { type, lastModified: file.lastModified })];
+        });
+        if (imageFiles.length !== files.length) showToast("Chọn ảnh", "Chỉ hỗ trợ ảnh PNG, JPG, JPEG hoặc WEBP.", "warning");
         setImages((prev) => [...prev, ...imageFiles]);
     };
 
@@ -360,6 +392,18 @@ export default function AddProductModal({
                     </div>
 
                     {/* Thông báo gợi ý cho sản phẩm tùy chỉnh (CUSTOM) */}
+                    {form.type === ProductType.NORMAL && (
+                        <div className="col-12">
+                            <label htmlFor="product-mixing-price" className="form-label fw-semibold">Giá phối hương / 1 ml</label>
+                            <NumericFormat id="product-mixing-price"
+                                className={`form-control ${errors.mixingPricePerMl ? "is-invalid" : ""}`}
+                                placeholder="VD: 2.000 đ/ml" value={form.mixingPricePerMl ?? ""}
+                                thousandSeparator="." decimalSeparator="," decimalScale={4} allowNegative={false}
+                                suffix=" đ/ml" onValueChange={value => handleChange("mixingPricePerMl", value.floatValue ?? null)} />
+                            {errors.mixingPricePerMl && <div className="invalid-feedback">{errors.mixingPricePerMl}</div>}
+                            <div className="form-text">Để trống nếu sản phẩm không dùng để phối hương. Tiền nguyên liệu = giá/ml × số ml khách chọn.</div>
+                        </div>
+                    )}
                     {form.type === ProductType.CUSTOM && (
                         <div className="col-12">
                             <div className="alert alert-info border-0 rounded-3 d-flex align-items-start gap-3 py-3 mb-0">
@@ -380,8 +424,11 @@ export default function AddProductModal({
                         <div className="col-12">
                             <label className="form-label fw-semibold">Hình ảnh sản phẩm</label>
 
+                            <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple
+                                className="d-none" onChange={handleFileChange} />
+
                             <div
-                                className={`rounded-3 p-4 text-center ${isDragging ? "border-danger bg-danger-subtle" : "bg-light"}`}
+                                className={`rounded-3 ${hasAnyImage ? "p-3" : "p-4"} text-center ${isDragging ? "border-danger bg-danger-subtle" : "bg-light"}`}
                                 style={{
                                     border: "2px dashed",
                                     borderColor: isDragging ? undefined : "#dee2e6",
@@ -391,17 +438,18 @@ export default function AddProductModal({
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
-                                onClick={() => document.getElementById("product-images")?.click()}
+                                role="button" tabIndex={0} aria-label="Chọn ảnh sản phẩm từ máy"
+                                onClick={() => imageInputRef.current?.click()}
+                                onKeyDown={event => {
+                                    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); imageInputRef.current?.click(); }
+                                }}
                             >
-                                <input
-                                    id="product-images"
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    className="d-none"
-                                    onChange={handleFileChange}
-                                />
-
+                                {hasAnyImage ? (
+                                    <div className="d-flex justify-content-between align-items-center gap-2 small">
+                                        <span>Đã chọn {form.imageUrls.length + images.length} ảnh</span>
+                                        <span className="text-danger fw-semibold">Chọn thêm ảnh</span>
+                                    </div>
+                                ) : (<>
                                 <div className="mb-3">
                                     <span
                                         className={`d-inline-flex align-items-center justify-content-center rounded-circle ${isDragging ? "bg-danger text-white" : "bg-danger-subtle text-danger"}`}
@@ -420,11 +468,12 @@ export default function AddProductModal({
                                 <div className="text-secondary small">
                                     Có thể chọn nhiều ảnh cùng lúc · PNG, JPG, JPEG, WEBP
                                 </div>
+                                </>)}
                             </div>
 
                             {/* Ảnh hiện có + ảnh mới */}
                             {hasAnyImage && (
-                                <div className="row g-3 mt-2">
+                                <div ref={imagePreviewRef} className="row g-3 mt-2" aria-label="Ảnh sản phẩm đã chọn">
                                     {form.imageUrls.map((url, index) => (
                                         <div key={`old-${url}-${index}`} className="col-6 col-sm-4 col-md-3 col-lg-2">
                                             <ImageCard

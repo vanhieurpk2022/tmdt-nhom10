@@ -10,6 +10,7 @@ import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -37,6 +38,10 @@ public class Product {
 
     @Column(name="min_base_price")
     private Double minBasePrice;
+
+    /** Giá nguyên liệu cho phối hương, độc lập với giá bán lẻ của các biến thể. */
+    @Column(name = "mixing_price_per_ml", precision = 19, scale = 4)
+    private BigDecimal mixingPricePerMl;
 
     @Column(name="total_sold")
     private Long totalSold;

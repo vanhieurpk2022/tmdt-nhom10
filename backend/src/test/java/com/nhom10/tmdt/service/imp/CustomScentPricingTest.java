@@ -6,13 +6,15 @@ import com.nhom10.tmdt.enums.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CustomScentPricingTest {
     private final CustomScentPricing pricing = new CustomScentPricing();
     private Product ingredient() {
         var factory = Factory.builder().id(1L).factoryStatus(FactoryStatus.ACTIVE).build();
-        var product = Product.builder().id(1L).factory(factory).productType(ProductType.NORMAL).status(ProductStatus.ACTIVE).build();
+        var product = Product.builder().id(1L).factory(factory).productType(ProductType.NORMAL).status(ProductStatus.ACTIVE)
+                .mixingPricePerMl(new BigDecimal("2000")).build();
         product.setProductMils(List.of(ProductMil.builder().id(2L).product(product).mil(10).price(100000.0).isActive(true).stockQuantity(10).build()));
         return product;
     }
@@ -20,9 +22,12 @@ class CustomScentPricingTest {
         return new CreateCustomScentRequest(1L, "Chai", null, 30.0, clientPrice, null, 1,
                 List.of(new CreateCustomScentRequest.ScentTierItemRequest(1L, null, 100.0, 30.0)));
     }
-    @Test void ignoresClientPriceAndCalculatesFromActualVariants() {
+    @Test void ignoresClientPriceAndUsesProductPricePerMl() {
         var quote = pricing.quote(List.of(ingredient()), request(1));
-        assertEquals(335000, quote.price());
+        assertEquals(95000, quote.price());
+        assertEquals(60000, quote.ingredientCost());
+        assertEquals(20000, quote.bottleFee());
+        assertEquals(15000, quote.serviceFee());
         assertEquals(3, quote.stockQuantity());
     }
     @Test void refusesUnavailableIngredients() {
@@ -40,21 +45,66 @@ class CustomScentPricingTest {
         assertEquals(2, CustomScentPricing.bottles(15, 10));
         assertThrows(ResponseStatusException.class, () -> CustomScentPricing.bottles(Double.NaN, 10));
     }
-    @Test void choosesLowestWholeBottleCostInsteadOfLowestPricePerMl() {
+    @Test void variantPricesDoNotAffectThePerMlQuote() {
         var product = ingredient();
         var small = product.getProductMils().getFirst();
         var large = ProductMil.builder().id(3L).product(product).mil(50).price(250000.0).stockQuantity(10).isActive(true).build();
         product.setProductMils(List.of(small, large));
         var smallRequest = new CreateCustomScentRequest(1L, "Chai", null, 5.0, 0.0, null, 1,
                 List.of(new CreateCustomScentRequest.ScentTierItemRequest(1L, null, 100.0, 5.0)));
-        assertEquals(135000, pricing.quote(List.of(product), smallRequest).price());
-        assertEquals(285000, pricing.quote(List.of(product), request(0)).price());
+        assertEquals(45000, pricing.quote(List.of(product), smallRequest).price());
+        assertEquals(95000, pricing.quote(List.of(product), request(0)).price());
+        small.setPrice(900000.0);
+        large.setPrice(5000000.0);
+        assertEquals(45000, pricing.quote(List.of(product), smallRequest).price());
+        assertEquals(95000, pricing.quote(List.of(product), request(0)).price());
     }
     @Test void choosesAnAvailableLargerBottleWhenSmallerVariantCannotCoverRecipe() {
         var product = ingredient();
         product.getProductMils().getFirst().setStockQuantity(1);
         var large = ProductMil.builder().id(3L).product(product).mil(50).price(500000.0).stockQuantity(1).isActive(true).build();
         product.setProductMils(List.of(product.getProductMils().getFirst(), large));
-        assertEquals(535000, pricing.quote(List.of(product), request(0)).price());
+        var quote = pricing.quote(List.of(product), request(0));
+        assertEquals(95000, quote.price());
+        assertEquals(3L, quote.ingredients().getFirst().getId());
+    }
+
+    @Test void retailProductWithoutMixingPriceCannotBeUsedForBlending() {
+        var product = ingredient();
+        product.setMixingPricePerMl(null);
+        assertTrue(RecommendationEligibility.isAvailable(product));
+        assertFalse(CustomScentPricing.isMixingIngredient(product));
+        assertThrows(ResponseStatusException.class, () -> pricing.quote(List.of(product), request(1)));
+    }
+
+    @Test void sumsDifferentPerMlRatesWithoutRoundingQuantitiesToRetailBottles() {
+        var first = ingredient();
+        var second = ingredient();
+        second.setId(3L);
+        second.setMixingPricePerMl(new BigDecimal("4500"));
+        second.getProductMils().getFirst().setId(4L);
+        var request = new CreateCustomScentRequest(1L, "Chai", null, 30.0, 1.0, null, 1, List.of(
+                new CreateCustomScentRequest.ScentTierItemRequest(1L, null, 100.0 / 3, 10.0),
+                new CreateCustomScentRequest.ScentTierItemRequest(3L, null, 200.0 / 3, 20.0)));
+        var quote = pricing.quote(List.of(first, second), request);
+        assertEquals(110000, quote.ingredientCost());
+        assertEquals(145000, quote.price());
+    }
+
+    @Test void fractionalRatesAndVolumesAreRoundedOnlyAtTheFinalVndTotal() {
+        var product = ingredient();
+        product.setMixingPricePerMl(new BigDecimal("1234.5"));
+        var request = new CreateCustomScentRequest(1L, "Chai", null, 5.0, 1.0, null, 1, List.of(
+                new CreateCustomScentRequest.ScentTierItemRequest(1L, null, 50.0, 2.5),
+                new CreateCustomScentRequest.ScentTierItemRequest(1L, null, 50.0, 2.5)));
+        assertEquals(41173, pricing.quote(List.of(product, product), request).price());
+    }
+
+    @Test void validatesOptionalMixingRateWithoutChangingRetailPrices() {
+        assertNull(CustomScentPricing.validateMixingPrice(null));
+        assertEquals(new BigDecimal("2500.1234"), CustomScentPricing.validateMixingPrice(new BigDecimal("2500.1234")));
+        for (String value : new String[]{"0", "-1", "1.12345", "1000000000000000"}) {
+            assertThrows(ResponseStatusException.class, () -> CustomScentPricing.validateMixingPrice(new BigDecimal(value)));
+        }
     }
 }

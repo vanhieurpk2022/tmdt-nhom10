@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -53,14 +54,15 @@ class CustomScentControllerTest {
 
     private Product ingredient(long id) {
         Product product = Product.builder().id(id).name("Tinh dầu " + id).factory(factory)
-                .productType(ProductType.NORMAL).status(ProductStatus.ACTIVE).price(100000.0).build();
+                .productType(ProductType.NORMAL).status(ProductStatus.ACTIVE).price(100000.0)
+                .mixingPricePerMl(new BigDecimal("10000")).build();
         product.setProductMils(List.of(ProductMil.builder().id(id + 100).product(product).mil(10).price(100000.0).stockQuantity(10).isActive(true).build()));
         return product;
     }
 
     private CreateCustomScentRequest request(List<ScentTierItemRequest> items) {
         return new CreateCustomScentRequest(1L, "Hổ Phách Hoàng Gia", "1", 30.0,
-                435000.0, "Khắc tên An Nhiên", 2, items);
+                335000.0, "Khắc tên An Nhiên", 2, items);
     }
 
     private CreateCustomScentRequest validRequest() {
@@ -112,7 +114,7 @@ class CustomScentControllerTest {
         assertEquals(product.getName(), recipe.getName());
         assertEquals("Khắc tên An Nhiên", recipe.getNotes());
         assertEquals(30.0, recipe.getTotalVolumeMl());
-        assertEquals(435000.0, recipe.getPrice());
+        assertEquals(335000.0, recipe.getPrice());
         assertEquals("Hổ Phách Hoàng Gia", recipe.getBottleType());
         assertEquals("1", recipe.getLabelDesign());
         assertEquals(3, recipe.getItems().size());
@@ -159,12 +161,15 @@ class CustomScentControllerTest {
         inactive.setStatus(ProductStatus.INACTIVE);
         Product legacyIngredient = ingredient(13L);
         legacyIngredient.setStatus(null);
-        when(productRepo.findByFactoryId(1L)).thenReturn(List.of(ingredient(10L), blended, inactive, legacyIngredient));
+        Product retailOnly = ingredient(14L);
+        retailOnly.setMixingPricePerMl(null);
+        when(productRepo.findByFactoryId(1L)).thenReturn(List.of(ingredient(10L), blended, inactive, legacyIngredient, retailOnly));
 
         var scents = controller.getScentsByFactory(1L).getBody().getData();
         assertEquals(2, scents.size());
         assertEquals(10L, scents.getFirst().id());
         assertEquals(13L, scents.getLast().id());
+        assertEquals(new BigDecimal("10000"), scents.getFirst().mixingPricePerMl());
     }
 
     @Test

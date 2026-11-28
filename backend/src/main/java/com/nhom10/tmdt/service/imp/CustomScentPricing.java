@@ -8,51 +8,81 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Service
 public class CustomScentPricing {
     @Value("${custom-scent.bottle-fee:20000}") private double bottleFee = 20000;
     @Value("${custom-scent.labor-fee:15000}") private double laborFee = 15000;
 
-    public record Quote(double price, int stockQuantity, List<ProductMil> ingredients) {}
+    public record Quote(double price, int stockQuantity, List<ProductMil> ingredients,
+                        double ingredientCost, double bottleFee, double serviceFee) {}
+
+    public static BigDecimal validateMixingPrice(BigDecimal price) {
+        if (price == null) return null;
+        BigDecimal normalized = price.stripTrailingZeros();
+        if (price.signum() <= 0 || normalized.scale() > 4 || normalized.precision() - normalized.scale() > 15) {
+            throw invalid("Giá phối hương/ml phải lớn hơn 0 và có tối đa 4 chữ số thập phân");
+        }
+        return price;
+    }
+
+    public static boolean isMixingIngredient(Product product) {
+        return RecommendationEligibility.isAvailable(product) && product.getMixingPricePerMl() != null
+                && product.getMixingPricePerMl().signum() > 0;
+    }
 
     public Quote quote(List<Product> products, CreateCustomScentRequest request) {
+        if (products == null || products.isEmpty() || request.items() == null
+                || products.size() != request.items().size() || request.totalVolumeMl() == null
+                || !Double.isFinite(request.totalVolumeMl()) || request.totalVolumeMl() <= 0) {
+            throw invalid("Công thức phối hương chưa hợp lệ");
+        }
         Map<Long, ProductMil> variants = new HashMap<>();
         Map<Long, Double> volumes = new HashMap<>();
         List<ProductMil> selected = new ArrayList<>();
         Map<Long, Double> requestedVolumes = new HashMap<>();
         for (int i = 0; i < products.size(); i++) {
-            requestedVolumes.merge(products.get(i).getId(), request.totalVolumeMl() * request.items().get(i).percentage() / 100, Double::sum);
+            Double volume = request.items().get(i).volumeMl();
+            if (volume == null || !Double.isFinite(volume) || volume <= 0) throw invalid("Dung tích nguyên liệu không hợp lệ");
+            requestedVolumes.merge(products.get(i).getId(), volume, Double::sum);
         }
         double percentage = 0;
+        BigDecimal ingredientCost = BigDecimal.ZERO;
+        BigDecimal totalVolume = BigDecimal.ZERO;
         for (int i = 0; i < products.size(); i++) {
             Product p = products.get(i);
             var item = request.items().get(i);
-            if (!RecommendationEligibility.isAvailable(p) || p.getFactory() == null
+            if (!isMixingIngredient(p) || p.getFactory() == null
                     || !Objects.equals(p.getFactory().getId(), request.factoryId())) throw invalid("Nguyên liệu không còn khả dụng tại xưởng đã chọn");
-            double volume = request.totalVolumeMl() * item.percentage() / 100;
-            if (!Double.isFinite(volume) || volume <= 0 || Math.abs(volume - item.volumeMl()) > 0.1) throw invalid("Dung tích nguyên liệu không hợp lệ");
+            double volume = item.volumeMl();
+            double expectedVolume = request.totalVolumeMl() * item.percentage() / 100;
+            if (!Double.isFinite(expectedVolume) || Math.abs(expectedVolume - volume) > 0.1) throw invalid("Dung tích nguyên liệu không hợp lệ");
             percentage += item.percentage();
+            ingredientCost = ingredientCost.add(p.getMixingPricePerMl().multiply(BigDecimal.valueOf(volume)));
+            totalVolume = totalVolume.add(BigDecimal.valueOf(volume));
             ProductMil v = selectVariant(p, requestedVolumes.get(p.getId()));
             variants.put(v.getId(), v);
             volumes.merge(v.getId(), volume, Double::sum);
             selected.add(v);
         }
         if (Math.abs(percentage - 100) > 0.01) throw invalid("Tổng tỷ lệ phối hương phải bằng 100%");
+        if (totalVolume.compareTo(BigDecimal.valueOf(request.totalVolumeMl())) != 0) throw invalid("Tổng ml nguyên liệu phải bằng dung tích chai đã chọn");
         Double factoryFee = products.isEmpty() || products.getFirst().getFactory() == null ? null : products.getFirst().getFactory().getCustomServiceFee();
         double serviceFee = factoryFee == null ? laborFee : factoryFee;
         if (!Double.isFinite(serviceFee) || serviceFee < 0 || !Double.isFinite(bottleFee) || bottleFee < 0) throw invalid("Xưởng chưa cấu hình phí phối hương hợp lệ");
-        double price = bottleFee + serviceFee;
+        double price = ingredientCost.add(BigDecimal.valueOf(bottleFee)).add(BigDecimal.valueOf(serviceFee))
+                .setScale(0, RoundingMode.CEILING).doubleValue();
         int stock = Integer.MAX_VALUE;
         for (var entry : volumes.entrySet()) {
             ProductMil v = variants.get(entry.getKey());
             int bottles = bottles(entry.getValue(), v.getMil());
-            // Kho hiện lưu theo chai: tính và xuất nguyên chai nguyên liệu để không bán vượt kho.
-            price += bottles * price(v);
+            // Chỉ dùng biến thể để kiểm tra kho theo quy tắc hiện có, không dùng giá biến thể để tính tiền phối.
             stock = Math.min(stock, v.getStockQuantity() / bottles);
         }
         if (!Double.isFinite(price) || price <= 0 || stock <= 0) throw invalid("Không đủ nguyên liệu để phối dung tích đã chọn");
-        return new Quote(Math.ceil(price), stock, selected);
+        return new Quote(price, stock, selected, ingredientCost.doubleValue(), bottleFee, serviceFee);
     }
 
     public static int bottles(double volume, int mil) {

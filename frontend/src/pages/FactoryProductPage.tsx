@@ -300,6 +300,15 @@ export default function FactoryProductPage() {
                     sortFn: "alphanumeric",
                 }),
 
+                columnHelper.accessor("mixingPricePerMl", {
+                    header: "Giá phối / ml",
+                    cell: info => info.row.original.type === ProductType.CUSTOM ? <span className="text-muted">—</span>
+                        : info.getValue() != null && info.getValue()! > 0
+                            ? <span className="fw-semibold text-nowrap">{info.getValue()!.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml</span>
+                            : <span className="text-secondary small">Chưa cấu hình</span>,
+                    sortFn: "basic",
+                }),
+
                 columnHelper.accessor("stock", {
                     header: "Tồn kho / Khả dụng",
                     cell: (info) => {
