@@ -191,7 +191,7 @@ export default function AdminPieChartsSection({ data, loading }: Props) {
                     <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                         <div>
                             {/* Tabs Switcher */}
-                            <div className="d-flex align-items-center gap-1 mb-3 pb-2 border-bottom overflow-x-auto">
+                            <div className="admin-pie-tabs d-flex align-items-center gap-1 mb-3 pb-2 border-bottom">
                                 {[
                                     { key: "productType", label: "Loại SP", icon: faFlask },
                                     { key: "cancelReason", label: "Hủy đơn", icon: faTriangleExclamation },

@@ -1,3 +1,4 @@
+import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -20,8 +21,6 @@ import {
     faSpinner,
     faSearch,
 } from "@fortawesome/free-solid-svg-icons";
-import SidebarAdmin from "../components/admin/dashboard/SideBarAdmin";
-import { useAdminSidebar } from "../api/AdminSidebarContext";
 import { useToastContext } from "../components/toasts/ToastContext";
 import "../css/pages/user-admin.css";
 import "../css/pages/dashboard/admin.css";
@@ -92,7 +91,6 @@ const FEE_OPTIONS = [
 ];
 
 export default function AdminSettlementPage() {
-    const { isCollapsed: isSidebarCollapsed } = useAdminSidebar();
     const [feeRate, setFeeRate] = useState<number>(0.08); // 8% mặc định
     const [isFeeDropdownOpen, setIsFeeDropdownOpen] = useState<boolean>(false);
     const [customFeeInput, setCustomFeeInput] = useState<string>("");
@@ -324,36 +322,17 @@ export default function AdminSettlementPage() {
     const paginatedOrders = displayedOrders.slice((orderPage - 1) * orderPageSize, orderPage * orderPageSize);
 
     return (
-        <div className="d-flex min-vh-100 w-100 admin-customer-page">
-            {/* Sidebar */}
-            <aside
-                className="flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{
-                    width: isSidebarCollapsed ? "72px" : "250px",
-                    minWidth: isSidebarCollapsed ? "72px" : "250px",
-                    height: "100vh",
-                    zIndex: 1000,
-                    backgroundColor: "var(--color-bg-dark, #111827)",
-                    transition: "width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                }}
-            >
-                <SidebarAdmin isSettlement={true} />
-            </aside>
+        <AdminWorkspace active="settlement">
 
             {/* Main Content Area */}
             <main
-                className="flex-grow-1 p-3 p-lg-4 admin-content overflow-x-auto d-flex flex-column gap-4"
+                className="flex-grow-1 p-3 p-lg-4 admin-content d-flex flex-column gap-4"
                 style={{ minWidth: 0 }}
             >
                 {/* Header */}
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div>
-                        <h4 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
-                            <span className="badge p-2 rounded-3 bg-danger-subtle text-danger">
-                                <FontAwesomeIcon icon={faHandHoldingDollar} />
-                            </span>
-                            Quản Lý Giải Ngân & Đối Soát Xưởng
-                        </h4>
+                        <h1 className="fw-bold text-dark mb-1">Giải ngân &amp; đối soát</h1>
                         <p className="text-secondary small mb-0">
                             Khấu trừ chi phí sàn và giải ngân doanh thu thực tế cho các xưởng chế tác đối tác
                         </p>
@@ -528,9 +507,9 @@ export default function AdminSettlementPage() {
 
 
                 {/* 4 Thẻ KPI Tài chính Toàn sàn */}
-                <div className="row g-3">
+                <div className="row g-3 admin-finance-stats">
                     {/* Thẻ 1: Tổng tiền hàng hoàn tất */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -552,7 +531,7 @@ export default function AdminSettlementPage() {
                     </div>
 
                     {/* Thẻ 2: Chi phí sàn thu được */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -574,7 +553,7 @@ export default function AdminSettlementPage() {
                     </div>
 
                     {/* Thẻ 3: Tổng tiền thực tế phải giải ngân */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white" style={{ borderLeft: "4px solid #10b981" }}>
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -596,7 +575,7 @@ export default function AdminSettlementPage() {
                     </div>
 
                     {/* Thẻ 4: Tiến độ giải ngân */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="card border-0 shadow-sm rounded-4 h-100 bg-white">
                             <div className="card-body p-3 p-lg-4 d-flex flex-column justify-content-between">
                                 <div className="d-flex justify-content-between align-items-start mb-2">
@@ -660,14 +639,14 @@ export default function AdminSettlementPage() {
                         {/* Tab 1: Danh sách xưởng */}
                         {activeTab === "factories" && (
                             <div
-                                className="table-responsive"
+                                className="admin-data-scroll"
                                 style={{
                                     maxHeight: "560px",
                                     overflowY: "auto",
                                     overflowX: "auto",
                                 }}
                             >
-                                <table className="table table-hover align-middle mb-0" style={{ minWidth: "1120px", fontSize: "0.825rem" }}>
+                                <table className="table align-middle mb-0 admin-data-table admin-actions-table admin-table-settlement">
                                     <thead
                                         className="text-secondary text-uppercase fw-semibold position-sticky top-0"
                                         style={{
@@ -678,29 +657,21 @@ export default function AdminSettlementPage() {
                                         }}
                                     >
                                         <tr>
-                                            <th className="ps-3 text-nowrap" style={{ backgroundColor: "#f8fafc", width: "160px" }}>Xưởng Chế Tác</th>
-                                            <th className="text-nowrap" style={{ backgroundColor: "#f8fafc", width: "180px" }}>Tài Khoản Thụ Hưởng</th>
-                                            <th className="text-center text-nowrap" style={{ backgroundColor: "#f8fafc", width: "100px" }}>Đơn Hoàn Tất</th>
-                                            <th className="text-end text-nowrap" style={{ backgroundColor: "#f8fafc", width: "120px" }}>Tiền Hàng (Gross)</th>
-                                            <th className="text-end text-danger text-nowrap" style={{ backgroundColor: "#f8fafc", width: "110px" }}>Phí Sàn ({formatFeePercent(feeRate)})</th>
-                                            <th className="text-end text-success text-nowrap" style={{ backgroundColor: "#f8fafc", width: "140px" }}>Thực Tế Phải Giải Ngân</th>
-                                            <th className="text-end text-nowrap" style={{ backgroundColor: "#f8fafc", width: "120px" }}>Đã Giải Ngân</th>
-                                            <th className="text-end text-danger fw-bold text-nowrap" style={{ backgroundColor: "#f8fafc", width: "125px" }}>Còn Phải Giải Ngân</th>
-                                            <th className="text-center text-nowrap" style={{ backgroundColor: "#f8fafc", width: "135px" }}>Trạng Thái</th>
-                                            <th className="pe-3 text-center text-nowrap" style={{ backgroundColor: "#f8fafc", width: "165px" }}>Thao Tác</th>
+                                            <th>Xưởng sản xuất</th><th>Tài khoản thụ hưởng</th><th>Đối soát</th>
+                                            <th>Giải ngân</th><th>Trạng thái</th><th>Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {loading ? (
                                             <tr>
-                                                <td colSpan={10} className="text-center py-5">
+                                                <td colSpan={6} className="text-center py-5">
                                                     <FontAwesomeIcon icon={faSpinner} spin className="text-danger fs-3 mb-2" />
                                                     <div className="text-secondary small">Đang tải dữ liệu đối soát...</div>
                                                 </td>
                                             </tr>
                                         ) : filteredFactories.length === 0 ? (
                                             <tr>
-                                                <td colSpan={10} className="text-center py-5 text-secondary">
+                                                <td colSpan={6} className="text-center py-5 text-secondary">
                                                     Không tìm thấy xưởng nào phù hợp
                                                 </td>
                                             </tr>
@@ -710,36 +681,21 @@ export default function AdminSettlementPage() {
                                                     <td className="ps-3 text-nowrap">
                                                         <div className="fw-bold text-dark">{f.factoryName}</div>
                                                         <div className="text-secondary" style={{ fontSize: "11px" }}>{f.shopPhone || "Chưa có SĐT"}</div>
+                                                        <div className="small text-secondary mt-1">{f.deliveredOrdersCount} đơn hoàn tất</div>
                                                     </td>
                                                     <td>
                                                         <div className="fw-semibold text-dark text-nowrap" style={{ fontSize: "12px" }}>{f.bankName}</div>
                                                         <div className="text-secondary font-monospace text-nowrap" style={{ fontSize: "11px" }}>{f.accountNumber}</div>
                                                         <div className="text-muted text-truncate" style={{ fontSize: "11px", maxWidth: "160px" }}>{f.accountHolder}</div>
                                                     </td>
-                                                    <td className="text-center text-nowrap">
-                                                        <span className="badge rounded-pill bg-light text-dark border px-2 py-1" style={{ fontSize: "11px" }}>
-                                                            {f.deliveredOrdersCount} đơn
-                                                        </span>
-                                                        {f.pendingOrdersCount > 0 && (
-                                                            <div className="text-muted mt-1" style={{ fontSize: "10px" }}>
-                                                                (+{f.pendingOrdersCount} đang giao)
-                                                            </div>
-                                                        )}
+                                                    <td>
+                                                        <div className="fw-semibold text-success">{formatVnd(f.netPayable)}</div>
+                                                        <div className="small text-secondary mt-1">Tiền hàng: {formatVnd(f.grossSales)}</div>
+                                                        <div className="small text-secondary">Phí ({formatFeePercent(feeRate)}): -{formatVnd(f.platformFee)}</div>
                                                     </td>
-                                                    <td className="text-end fw-semibold text-dark text-nowrap">
-                                                        {formatVnd(f.grossSales)}
-                                                    </td>
-                                                    <td className="text-end text-danger fw-semibold text-nowrap">
-                                                        -{formatVnd(f.platformFee)}
-                                                    </td>
-                                                    <td className="text-end text-success fw-bold text-nowrap">
-                                                        {formatVnd(f.netPayable)}
-                                                    </td>
-                                                    <td className="text-end text-secondary text-nowrap">
-                                                        {formatVnd(f.disbursedAmount)}
-                                                    </td>
-                                                    <td className="text-end text-danger fw-bold text-nowrap">
-                                                        {f.remainingAmount > 0 ? formatVnd(f.remainingAmount) : "0 đ"}
+                                                    <td>
+                                                        <div className="fw-semibold text-danger">Còn: {formatVnd(f.remainingAmount)}</div>
+                                                        <div className="small text-secondary mt-1">Đã chuyển: {formatVnd(f.disbursedAmount)}</div>
                                                     </td>
                                                     <td className="text-center text-nowrap">
                                                         {getStatusBadge(f.status)}
@@ -780,14 +736,14 @@ export default function AdminSettlementPage() {
                         {/* Tab 2: Lịch sử giải ngân */}
                         {activeTab === "history" && (
                             <div
-                                className="table-responsive"
+                                className="admin-data-scroll"
                                 style={{
                                     maxHeight: "560px",
                                     overflowY: "auto",
                                     overflowX: "auto",
                                 }}
                             >
-                                <table className="table table-hover align-middle mb-0" style={{ minWidth: "1100px", fontSize: "0.825rem" }}>
+                                <table className="table align-middle mb-0 admin-data-table admin-table-history">
                                     <thead
                                         className="text-secondary text-uppercase fw-semibold position-sticky top-0"
                                         style={{
@@ -1411,7 +1367,7 @@ export default function AdminSettlementPage() {
                     </div>
                 </div>
             )}
-        </div>
+        </AdminWorkspace>
     );
 }
 

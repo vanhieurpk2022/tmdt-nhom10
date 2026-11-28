@@ -1,3 +1,4 @@
+import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { OrderStatusBadge } from "../utils/orderBadges";
 import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback } from "react";
@@ -17,8 +18,6 @@ import {
     faBoxesStacked,
 } from "@fortawesome/free-solid-svg-icons";
 
-import SidebarAdmin from "../components/admin/dashboard/SideBarAdmin";
-import { useAdminSidebar } from "../api/AdminSidebarContext";
 import { ROUTES } from "../routes/routes";
 import Breadcrumb from "../components/layout/Breadcrumb";
 import { OrderStatus } from "../enums/OrderStatus";
@@ -65,7 +64,6 @@ const statusPillClass = (status: OrderStatus) => {
 };
 
 export default function AdminOrder() {
-    const { isCollapsed: isSidebarCollapsed } = useAdminSidebar();
 
     // Data states
     const [orders, setOrders] = useState<AdminOrderListItem[]>([]);
@@ -253,24 +251,10 @@ export default function AdminOrder() {
     };
 
     return (
-        <div className="d-flex min-vh-100 w-100 admin-customer-page">
-            {/* Sidebar */}
-            <aside
-                className="flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{
-                    width: isSidebarCollapsed ? "72px" : "250px",
-                    minWidth: isSidebarCollapsed ? "72px" : "250px",
-                    height: "100vh",
-                    zIndex: 1000,
-                    backgroundColor: "var(--color-bg-dark, #111827)",
-                    transition: "width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                }}
-            >
-                <SidebarAdmin isOrder={true} />
-            </aside>
+        <AdminWorkspace active="order">
 
             {/* Main Content Area */}
-            <div className="flex-grow-1 p-3 p-lg-4 overflow-x-auto" style={{ minWidth: 0 }}>
+            <div className="flex-grow-1 p-3 p-lg-4" style={{ minWidth: 0 }}>
                 {/* Toast Notification */}
                 {toastMessage && (
                     <div
@@ -291,14 +275,14 @@ export default function AdminOrder() {
                 )}
 
                 {/* Breadcrumb & Header */}
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
                         <Breadcrumb className="mb-1" items={[
                             { label: "Quản trị hệ thống" },
                             { label: "Vận hành lõi" },
                             { label: "Quản lý đơn hàng" },
                         ]} />
-                        <h1 className="h4 fw-bold text-dark mb-0">Quản lý Đơn đặt hàng</h1>
+                        <h1 className="h4 fw-bold text-dark mb-0">Đơn hàng &amp; tranh chấp</h1>
                     </div>
 
                     <div className="d-flex flex-wrap gap-2">
@@ -351,10 +335,10 @@ export default function AdminOrder() {
                 {/* ── 4 THẺ METRICS (Bố cục chuẩn) ── */}
                 <div className="row g-3 mb-4">
                     {/* Thẻ 1: Tổng đơn hàng */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">TỔNG ĐƠN HÀNG</span>
+                                <span className="metric-card-label">Tổng đơn hàng</span>
                                 <span className="metric-card-icon blue">
                                     <FontAwesomeIcon icon={faBagShopping} />
                                 </span>
@@ -370,10 +354,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 2: Chờ xác nhận */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">CHỜ XÁC NHẬN</span>
+                                <span className="metric-card-label">Chờ xác nhận</span>
                                 <span className="metric-card-icon amber">
                                     <FontAwesomeIcon icon={faClock} />
                                 </span>
@@ -389,10 +373,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 3: Đang vận chuyển */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">ĐANG GIAO HÀNG</span>
+                                <span className="metric-card-label">Đang giao hàng</span>
                                 <span className="metric-card-icon purple">
                                     <FontAwesomeIcon icon={faTruckFast} />
                                 </span>
@@ -408,10 +392,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 4: Đã giao thành công */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">ĐÃ GIAO THÀNH CÔNG</span>
+                                <span className="metric-card-label">Đã giao thành công</span>
                                 <span className="metric-card-icon green">
                                     <FontAwesomeIcon icon={faCircleCheck} />
                                 </span>
@@ -526,8 +510,8 @@ export default function AdminOrder() {
 
                 {/* ── BẢNG DỮ LIỆU ĐƠN HÀNG ── */}
                 <div className="table-card">
-                    <div className="table-responsive">
-                        <table className="admin-order-table">
+                    <div className="admin-data-scroll">
+                        <table className="admin-order-table admin-data-table admin-actions-table admin-table-order">
                             <thead>
                                 <tr>
                                     <th style={{ width: "140px", minWidth: "130px" }}>Mã đơn &amp; Ngày tạo</th>
@@ -690,6 +674,6 @@ export default function AdminOrder() {
                 loading={loadingDetail}
                 onClose={() => setDetailOrder(null)}
             />
-        </div>
+        </AdminWorkspace>
     );
 }

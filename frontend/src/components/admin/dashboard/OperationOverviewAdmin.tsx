@@ -15,7 +15,6 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
-import PageHeader from "./PageHeader";
 import StatCard from "./StartCard";
 import { ModalApprove } from "./ModalApprove";
 import AdminBarChartOverTime from "./AdminBarChartOverTime";
@@ -44,7 +43,7 @@ function OperationsOverviewAdmin({
     const [overview, setOverview] = useState<AdminDashboardOverview | null>(null);
     const [pieData, setPieData] = useState<AdminPieChartData | null>(null);
     const [loadingPie, setLoadingPie] = useState(false);
-    const [, setErrorMsg] = useState<string | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const fetchDashboardData = useCallback(async () => {
         setLoadingOverview(true);
@@ -74,7 +73,7 @@ function OperationsOverviewAdmin({
             }
 
             if (hasError) {
-                setErrorMsg("Chưa kết nối được API thống kê Backend. Nếu bạn vừa cập nhật mã nguồn mới, vui lòng Khởi động lại (Restart) ứng dụng Spring Boot backend để hệ thống nạp các Controller và Query mới.");
+                setErrorMsg("Không tải được một số thống kê. Vui lòng thử làm mới dữ liệu.");
             }
         } finally {
             setLoadingOverview(false);
@@ -97,24 +96,23 @@ function OperationsOverviewAdmin({
     const pendingWorkshops = overview?.pendingWorkshops ?? data.length;
     const totalCustomers = overview?.totalCustomers ?? 0;
     const totalProducts = overview?.totalProducts ?? 0;
-    const avgRating = overview?.averageRating ?? 5.0;
+    const avgRating = overview?.averageRating ?? 0;
     const totalReviews = overview?.totalReviews ?? 0;
     const openDisputes = overview?.openDisputes ?? 0;
 
     return (
-        <main
-            className="p-3 p-lg-4 d-flex flex-column gap-4"
-            style={{ backgroundColor: "var(--color-bg-page)", minHeight: "100vh" }}
-        >
+        <div className="admin-dashboard-content d-flex flex-column gap-4">
             {/* Header  */}
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <PageHeader
-                    title="Trung Tâm Điều Hành Toàn Sàn Oilia"
-                    pendingCount={pendingWorkshops}
-                    onApprove={() => setShowApprove(true)}
-                />
+            <header className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h1 className="fw-bold mb-1">Tổng quan vận hành</h1>
+                    <p className="text-secondary mb-0">Theo dõi doanh thu, đơn hàng và hoạt động toàn sàn.</p>
+                </div>
 
                 <div className="d-flex align-items-center gap-2">
+                    <button type="button" className="btn btn-danger" onClick={() => setShowApprove(true)}>
+                        Duyệt xưởng <span className="badge bg-white text-danger ms-1">{pendingWorkshops}</span>
+                    </button>
                     <button
                         className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 rounded-pill px-3 shadow-sm bg-white"
                         onClick={fetchDashboardData}
@@ -127,7 +125,8 @@ function OperationsOverviewAdmin({
                         </span>
                     </button>
                 </div>
-            </div>
+            </header>
+            {errorMsg && <div className="alert alert-danger mb-0" role="alert">{errorMsg}</div>}
 
 
             {/* Modal phê duyệt đăng ký mở xưởng */}
@@ -142,7 +141,7 @@ function OperationsOverviewAdmin({
             />
 
             {/* 2. Dải Thống Kê Nhanh */}
-            <section className="bg-white rounded-4 p-3 shadow-sm border border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <section className="admin-dashboard-highlights bg-white rounded-4 p-3 shadow-sm border border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div className="d-flex align-items-center gap-3">
                     <span className="badge rounded-circle p-2 bg-primary-subtle text-primary">
                         <FontAwesomeIcon icon={faArrowTrendUp} />
@@ -165,7 +164,7 @@ function OperationsOverviewAdmin({
                     <div>
                         <div className="small text-secondary">Sản phẩm trên kệ sàn</div>
                         <div className="fw-bold text-dark">
-                            {totalProducts.toLocaleString("vi-VN")} mùi hương
+                            {totalProducts.toLocaleString("vi-VN")} sản phẩm
                         </div>
                     </div>
                 </div>
@@ -179,7 +178,7 @@ function OperationsOverviewAdmin({
                     <div>
                         <div className="small text-secondary">Độ uy tín & Đánh giá</div>
                         <div className="fw-bold text-dark">
-                            {avgRating.toFixed(1)} / 5.0 ⭐
+                            {avgRating.toFixed(1)} / 5
                             <span className="small text-secondary fw-normal ms-1">
                                 ({totalReviews} lượt)
                             </span>
@@ -261,7 +260,7 @@ function OperationsOverviewAdmin({
             <section>
                 <AdminPieChartsSection data={pieData} loading={loadingPie} />
             </section>
-        </main>
+        </div>
     );
 }
 

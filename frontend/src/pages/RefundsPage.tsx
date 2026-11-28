@@ -1,10 +1,9 @@
+import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import Modal from "react-bootstrap/Modal";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMagnifyingGlass, faRotate } from "@fortawesome/free-solid-svg-icons";
-import SidebarAdmin from "../components/admin/dashboard/SideBarAdmin";
-import { useAdminSidebar } from "../api/AdminSidebarContext";
 import { formatOrderCode } from "../api/OrderService";
 import { refundService, type RefundAction, type RefundSummary } from "../api/RefundService";
 import { cancelReasonLabels, getOrderError, refundStatusLabels } from "../data/orderDetailsData";
@@ -28,7 +27,6 @@ export default function RefundsPage() {
 
 function RefundQueue({ params }: { params: URLSearchParams }) {
     const [, setParams] = useSearchParams();
-    const { isCollapsed } = useAdminSidebar();
     const rawOrderId = params.get("orderId");
     const orderId = rawOrderId ? Number(rawOrderId) : undefined;
     const invalidOrderId = orderId !== undefined && (!Number.isSafeInteger(orderId) || orderId <= 0);
@@ -76,25 +74,22 @@ function RefundQueue({ params }: { params: URLSearchParams }) {
         setVersion(current => current + 1);
     }
 
-    return <div className="d-flex min-vh-100 w-100 admin-customer-page">
-        <aside className="flex-shrink-0 position-sticky top-0 align-self-start" style={{ width: isCollapsed ? 72 : 250, height: "100vh" }}>
-            <SidebarAdmin isRefund />
-        </aside>
+    return <AdminWorkspace active="refund">
         <main className="flex-grow-1 p-3 p-lg-4" style={{ minWidth: 0 }}>
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                 <div>
                     <Breadcrumb className="mb-1" items={[
                         { label: "Quản lý đơn hàng", to: ROUTES.ADMIN_ORDER },
                         { label: "Hoàn tiền VNPay" },
                     ]} />
-                    <h1 className="h4 fw-bold text-dark mb-1">Quản lý hoàn tiền VNPay</h1>
+                    <h1 className="h4 fw-bold text-dark mb-1">Hoàn tiền VNPay</h1>
                     <p className="text-secondary mb-0">Xử lý các khoản VNPay cần hoàn khi khách hủy đơn hoặc phát sinh thanh toán thừa, đến muộn.</p>
                 </div>
                 <button type="button" className="btn-action-secondary" disabled={loading} onClick={() => { setLoading(true); setVersion(current => current + 1); }}>
                     <FontAwesomeIcon icon={faRotate} className={loading ? "fa-spin" : ""} /> Làm mới
                 </button>
             </div>
-            <div className="filter-card">
+            <div className="filter-card admin-refund-help">
                 <div className="fw-semibold mb-2">1. Kiểm tra yêu cầu <span className="text-secondary mx-2">→</span> 2. Duyệt hoàn tiền <span className="text-secondary mx-2">→</span> 3. Xác nhận đã hoàn tiền</div>
                 <p className="text-secondary mb-0">Yêu cầu được tạo tự động từ khoản đã thanh toán. Admin thực hiện hoàn tiền cho khách, sau đó xác nhận kết quả tại đây.</p>
             </div>
@@ -130,8 +125,8 @@ function RefundQueue({ params }: { params: URLSearchParams }) {
             {error && <p className="alert alert-danger" role="alert">{error}</p>}
             {message && <p className={`alert alert-${message.tone}`} role="status">{message.text}</p>}
             <div className="table-card">
-                <div className="table-responsive">
-                    <table className="admin-table">
+                <div className="admin-data-scroll">
+                    <table className="admin-table admin-data-table admin-actions-table admin-table-refund">
                         <thead><tr><th>Yêu cầu / Đơn hàng</th><th>Khách hàng</th><th>Số tiền hoàn</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr></thead>
                         <tbody>
                             {loading ? <tr><td colSpan={6} className="text-center py-5" role="status">Đang tải yêu cầu hoàn tiền…</td></tr>
@@ -157,7 +152,7 @@ function RefundQueue({ params }: { params: URLSearchParams }) {
             </div>
         </main>
         {selected && <RefundDetails key={`${selected.id}-${selected.status}`} refund={selected} onClose={() => setSelected(null)} onChanged={changed} />}
-    </div>;
+    </AdminWorkspace>;
 }
 
 function RefundDetails({ refund, onClose, onChanged }: { refund: RefundSummary; onClose: () => void; onChanged: (refund: RefundSummary) => void }) {
