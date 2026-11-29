@@ -19,6 +19,9 @@ import java.util.Optional;
 
 @RepositoryRestResource(exported = false)
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"orderItems", "orderItems.product", "orderItems.product.factory", "orderItems.product.category"})
+    @Query("SELECT DISTINCT o FROM Order o WHERE o.createdAt <= :until AND (:factoryId IS NULL OR EXISTS (SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId))")
+    List<Order> findForReporting(@Param("factoryId") Long factoryId, @Param("until") java.time.LocalDateTime until);
 
     // --- Quản trị khách hàng & thống kê user ---
     long countByUserId(Long userId);
@@ -125,7 +128,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
      */
     @Query("""
             SELECT COUNT(DISTINCT o),
-                   SUM(CASE WHEN o.deliveredAt <= o.expectedDeliveryAt THEN 1 ELSE 0 END)
+                   COUNT(DISTINCT CASE WHEN o.deliveredAt <= o.expectedDeliveryAt THEN o.id ELSE NULL END)
             FROM Order o
             JOIN o.orderItems oi JOIN oi.product p
             WHERE p.factory.id = :factoryId

@@ -32,6 +32,10 @@ public class Order {
     @Column(name = "payable_amount_vnd", updatable = false)
     private Long payableAmountVnd;
 
+    /** Mức phí tại thời điểm đặt, tránh thay đổi doanh thu lịch sử khi cấu hình phí đổi. */
+    @Column(name = "platform_fee_rate", updatable = false)
+    private Double platformFeeRate;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", length = 32)
@@ -65,6 +69,7 @@ public class Order {
     private Voucher appliedVoucher;
 
     @OneToMany(mappedBy = "order")
+    @OrderBy("id ASC")
     private List<OrderItem> orderItems;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)

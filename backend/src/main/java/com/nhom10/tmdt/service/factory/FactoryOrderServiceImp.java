@@ -3,7 +3,6 @@ package com.nhom10.tmdt.service.factory;
 import com.nhom10.tmdt.dto.admin.*;
 import com.nhom10.tmdt.enums.*;
 import com.nhom10.tmdt.model.*;
-import com.nhom10.tmdt.repo.FactoryRepository;
 import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.order.OrderCancellationService;
@@ -34,8 +33,8 @@ import java.util.*;
 public class FactoryOrderServiceImp implements FactoryOrderService {
 
     private final OrderRepository orderRepository;
+    private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final UserRepository userRepository;
-    private final FactoryRepository factoryRepository;
     private final OrderCancellationService cancellations;
     private final EntityManager entityManager;
 
@@ -46,11 +45,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
                 return userOpt.get().getFactory().getId();
             }
         }
-        // Fallback for development / unlinked factory account
-        return factoryRepository.findAll().stream()
-                .map(Factory::getId)
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy xưởng sản xuất"));
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản chưa được gắn với xưởng sản xuất");
     }
 
     @Override
@@ -144,7 +139,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
             }
         }
 
-        long revenue = orderRepository.sumRevenueByFactoryId(factoryId, LocalDateTime.of(2000, 1, 1, 0, 0));
+        long revenue = reports.report(factoryId,null,null,"all","AUTO").balances().revenue();
 
         return AdminOrderStatsResponse.builder()
                 .totalOrders(total)

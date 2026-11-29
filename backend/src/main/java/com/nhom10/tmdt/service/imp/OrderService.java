@@ -48,6 +48,9 @@ public class OrderService {
     private final UserRepository userRepository;
     private final com.nhom10.tmdt.service.order.VoucherService vouchers;
 
+    @org.springframework.beans.factory.annotation.Value("${settlement.fee-rate:0.08}")
+    private double platformFeeRate = 0.08;
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse createOrderFromCart(String email, CreateOrderRequest request, String key) {
         if (request.paymentMethod() != PaymentMethod.COD) {
@@ -105,6 +108,7 @@ public class OrderService {
         }
 
         Order order = Order.builder()
+                .platformFeeRate(platformFeeRate)
                 .user(address.getUser())
                 .status(holdUntil == null ? OrderStatus.PENDING : OrderStatus.PENDING_PAYMENT)
                 .paymentStatus(PaymentStatus.PENDING)

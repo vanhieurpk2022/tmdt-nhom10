@@ -78,3 +78,15 @@ Qua tab **Driver properties**:
 <img width="697" height="560" alt="image" src="https://github.com/user-attachments/assets/6a1175d1-b8d1-4a24-895c-eac54f1cd9a7" />
 
 Điều chỉnh: `allowPublicKeyRetrieval` → `True`
+
+## Báo cáo doanh thu admin và xưởng
+
+- Hai dashboard dùng cùng nguồn `/admin/dashboard/report` và `/manager/dashboard/report`. Xưởng được xác định từ tài khoản đăng nhập; tham số `factoryId` không đổi được phạm vi của xưởng.
+- Một kỳ xem áp dụng cho KPI, biểu đồ cột, biểu đồ tròn và bảng chi tiết. Kỳ trước có cùng số ngày; tự động chia giờ/ngày/tháng/năm hoặc chọn thủ công tuần, quý. Múi giờ báo cáo là `Asia/Ho_Chi_Minh`.
+- Tiền hàng tính từ các dòng sản phẩm, phân bổ giảm giá của đơn theo tỷ trọng từng dòng, không gồm vận chuyển. Số tiền và phần lẻ được phân bổ bằng VND nguyên để tổng dòng luôn bằng tổng đơn.
+- Doanh thu ghi nhận khi đơn hoàn tất đủ điều kiện thanh toán. COD cũ đã giao nhưng còn trạng thái thanh toán `PENDING` vẫn được giữ tương thích. Đơn mới lưu mức phí sàn tại lúc đặt; V12 khởi tạo mức lịch sử 8% cho đơn cũ.
+- Ngày đặt dùng cho đơn phát sinh; ngày hoàn tất dùng cho tiền hàng; ngày xử lý thành công dùng cho hoàn tiền; ngày biên nhận dùng cho giải ngân. Đơn cũ thiếu ngày hoàn tất dùng ngày đặt làm mốc tạm và được cảnh báo trên màn hình. Thời điểm hoàn tất/hoàn tiền ghi UTC được quy đổi về giờ Việt Nam.
+- Hoàn khoản thu dư/thu muộn không đảo doanh thu của đơn đã giao. Tiền thực hoàn khách có thể gồm vận chuyển, còn điều chỉnh doanh thu chỉ gồm phần hàng và phí sàn tương ứng. Yêu cầu hoàn chưa thành công không giảm doanh thu.
+- Số dư là lũy kế đến cuối ngày kết thúc: xưởng được hưởng trừ các khoản giải ngân đã ghi nhận. Khoản cần thu hồi hiển thị riêng, không bù trừ giữa các xưởng. Đây là doanh thu/đối soát, chưa phải lợi nhuận sau giá vốn.
+- Bấm cột, phần biểu đồ tròn hoặc dòng xếp hạng để xem dữ liệu nguồn. CSV tổng có đủ mốc thời gian và tổng kỳ; CSV chi tiết xuất toàn bộ kết quả lọc trong một giao dịch đọc, có tổng đối chiếu và bảo vệ ô công thức bảng tính.
+- DB đang có bảng đơn hàng được chạy migration trước khi JPA kiểm tra/cập nhật schema. DB rỗng dùng Hibernate tạo schema nền rồi chạy seed/migration; V12 kiểm tra cột/chỉ mục để không tạo trùng. Giữ nguyên migration đã phát hành, không sửa checksum lịch sử.

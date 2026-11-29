@@ -32,6 +32,7 @@ import java.util.*;
 public class AdminOrderServiceImp implements AdminOrderService {
 
     private final OrderRepository orderRepository;
+    private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
@@ -136,7 +137,7 @@ public class AdminOrderServiceImp implements AdminOrderService {
         long delivering = orderRepository.countByStatus(OrderStatus.DELIVERING) + orderRepository.countByStatus(OrderStatus.SHIPPED);
         long delivered = orderRepository.countByStatus(OrderStatus.DELIVERED);
         long cancelled = orderRepository.countByStatus(OrderStatus.CANCELLED);
-        Double revenue = orderRepository.sumTotalRevenue();
+        Double revenue = (double) reports.report(null,null,null,"all","AUTO").balances().revenue();
 
         return AdminOrderStatsResponse.builder()
                 .totalOrders(total)

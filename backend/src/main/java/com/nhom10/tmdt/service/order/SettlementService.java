@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.*;
+import com.nhom10.tmdt.service.report.RevenueAccounting;
 
 @Service @RequiredArgsConstructor @Transactional(readOnly = true)
 public class SettlementService {
@@ -49,23 +50,21 @@ public class SettlementService {
                         && factoryId.equals(i.getProduct().getFactory().getId())).toList();
     }
 
-    private boolean payable(Order order) {
-        return order.getStatus() == OrderStatus.DELIVERED && (order.getPaymentStatus() == PaymentStatus.PAID
-                || order.getPaymentMethod() == PaymentMethod.COD && order.getPaymentStatus() == PaymentStatus.PENDING);
-    }
-
-    private long gross(List<OrderItem> items) {
-        return items.stream().mapToLong(i -> Math.multiplyExact(Math.round(i.getUnitPrice()), i.getQuantity())).sum();
-    }
-
     public List<Map<String, Object>> factoryOrders(Long factoryId, Double requestedRate) {
-        double rate = rate(requestedRate);
+        rate(requestedRate);
+        // Mức mặc định là số liệu thật theo snapshot; chỉ mức khác mới là bản xem trước.
+        Double previewRate = requestedRate != null && Math.abs(requestedRate-defaultRate)>0.000001 ? requestedRate : null;
         long disbursed = payments.findByFactoryIdOrderByIdDesc(factoryId).stream().mapToLong(SettlementPayment::getAmount).sum();
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Order order : orders.findAll().stream().filter(this::payable).sorted(Comparator.comparing(Order::getId)).toList()) {
+        for (Order order : orders.findAll().stream().filter(RevenueAccounting::recognized).sorted(Comparator.comparing(Order::getId)).toList()) {
             var items = items(order, factoryId);
             if (items.isEmpty()) continue;
-            long gross = gross(items), fee = Math.round(gross * rate), net = gross - fee;
+            var lines = RevenueAccounting.lines(order, previewRate).stream().filter(l -> factoryId.equals(l.factoryId())).toList();
+            var returned = RevenueAccounting.refunds(order, order.getRefunds() == null ? List.of() : order.getRefunds(), previewRate)
+                    .stream().filter(r -> factoryId.equals(r.line().factoryId())).toList();
+            long gross = lines.stream().mapToLong(RevenueAccounting.Line::goods).sum() - returned.stream().mapToLong(RevenueAccounting.RefundLine::goods).sum();
+            long fee = lines.stream().mapToLong(RevenueAccounting.Line::fee).sum() - returned.stream().mapToLong(RevenueAccounting.RefundLine::fee).sum();
+            long net = gross - fee;
             boolean settled = disbursed >= net;
             disbursed = Math.max(0, disbursed - net);
             result.add(row("orderId", order.getId(), "recipientName", order.getRecipientName(),
@@ -73,17 +72,20 @@ public class SettlementService {
                     "createdAt", order.getCreatedAt(), "deliveredAt", order.getDeliveredAt(),
                     "orderGross", gross, "platformFee", fee, "netAmount", net,
                     "isSettled", settled, "settlementStatus", settled ? "DISBURSED" : "PENDING",
-                    "items", items.stream().map(i -> row("productName", i.getProduct().getName(),
-                            "mil", i.getProductMil() == null ? null : i.getProductMil().getMil(),
-                            "quantity", i.getQuantity(), "unitPrice", i.getUnitPrice(),
-                            "lineTotal", i.getUnitPrice() * i.getQuantity())).toList()));
+                    "items", lines.stream().map(line -> {
+                        var i = line.item();
+                        long refund = returned.stream().filter(r -> r.line().item() == i).mapToLong(RevenueAccounting.RefundLine::goods).sum();
+                        return row("productName", i.getProduct().getName(), "mil", i.getProductMil() == null ? null : i.getProductMil().getMil(),
+                                "quantity", i.getQuantity(), "unitPrice", i.getUnitPrice(), "discountAmount", line.discount(), "refundedAmount", refund,
+                                "lineTotal", line.goods() - refund);
+                    }).toList()));
         }
         return result;
     }
 
     public Map<String, Object> summary(Factory factory, Double requestedRate) {
         double rate = rate(requestedRate);
-        var rows = factoryOrders(factory.getId(), rate);
+        var rows = factoryOrders(factory.getId(), requestedRate);
         long gross = rows.stream().mapToLong(r -> (Long) r.get("orderGross")).sum();
         long fee = rows.stream().mapToLong(r -> (Long) r.get("platformFee")).sum();
         long paid = payments.findByFactoryIdOrderByIdDesc(factory.getId()).stream().mapToLong(SettlementPayment::getAmount).sum();
@@ -92,7 +94,7 @@ public class SettlementService {
                 "bankName", factory.getBankName(), "accountNumber", factory.getAccountNumber(), "accountHolder", factory.getAccountHolder(),
                 "deliveredOrdersCount", rows.size(), "pendingOrdersCount", rows.stream().filter(r -> !(Boolean) r.get("isSettled")).count(),
                 "grossSales", gross, "platformFeeRate", rate, "platformFee", fee, "netPayable", gross - fee,
-                "disbursedAmount", paid, "remainingAmount", remaining,
+                "disbursedAmount", paid, "remainingAmount", remaining, "recoverableAmount", Math.max(0, paid - (gross - fee)),
                 "status", gross == 0 ? "NONE" : remaining == 0 ? "COMPLETED" : paid > 0 ? "PARTIAL" : "PENDING");
     }
 

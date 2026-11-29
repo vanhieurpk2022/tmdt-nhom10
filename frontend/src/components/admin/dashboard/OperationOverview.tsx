@@ -18,10 +18,8 @@ import { useState, useEffect } from "react";
 import StatCard from "./StartCard";
 import "../../../css/pages/dashboard/dashboard.css";
 import type { AppTable } from "../../table/features";
-import { PieChartStatistics } from "../statistics/PieChartStatistics";
-import { BarChartStatistic } from "../statistics/BarChartStatistic";
+import DashboardAnalytics from "../statistics/DashboardAnalytics";
 import { FactoryServiceManager } from "../../../api/factory/FactoryService";
-import { formatVnd } from "../../format/FormatMoney";
 
 /* ---------- Props dành riêng cho Factory Dashboard ---------- */
 interface OperationsOverviewProps<TData extends RowData> {
@@ -34,7 +32,6 @@ interface OperationsOverviewProps<TData extends RowData> {
 function OperationsOverview<TData extends RowData>({
     table,
     pageIndex,
-    orders = [],
 }: OperationsOverviewProps<TData>) {
     const [search, setSearch] = useState("");
     const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -61,12 +58,6 @@ function OperationsOverview<TData extends RowData>({
     const hasRows = table.getRowModel().rows.length > 0;
     const isSearching = search.trim() !== "";
 
-    const grossTotal = overview?.revenue?.total ?? 0;
-    const netRevenue = overview?.revenue?.netRevenue ?? Math.round(grossTotal * 0.92);
-    const platformFee = overview?.revenue?.platformFee ?? Math.round(grossTotal * 0.08);
-    const disbursedAmount = overview?.revenue?.disbursedAmount ?? 0;
-    const pendingAmount = overview?.revenue?.pendingAmount ?? Math.max(0, netRevenue - disbursedAmount);
-
     return (
         <main
             className="p-4 d-flex flex-column gap-4"
@@ -77,18 +68,9 @@ function OperationsOverview<TData extends RowData>({
                 <p className="text-secondary mb-0">Theo dõi doanh thu, đơn hàng và hoạt động của xưởng.</p>
             </header>
 
-            <section className="card factory-revenue-panel">
-                <div className="factory-revenue-lead">
-                    <span>Doanh thu thực nhận</span>
-                    <strong>{formatVnd(netRevenue)}</strong>
-                    <small>Tiền hàng: {formatVnd(grossTotal)} · Phí sàn (8%): {formatVnd(platformFee)}</small>
-                </div>
-                <dl className="factory-revenue-balances">
-                    <div><dt>Đã giải ngân</dt><dd>{formatVnd(disbursedAmount)}</dd></div>
-                    <div><dt>Chờ giải ngân</dt><dd className="text-danger">{formatVnd(pendingAmount)}</dd></div>
-                </dl>
-            </section>
+            <DashboardAnalytics scope="factory" />
 
+            <p className="small text-secondary mb-0">Chỉ số vận hành hiện tại · Giao đúng hạn trong 30 ngày gần nhất</p>
             {/* Statistic cards */}
             <section className="row g-3">
                 <div className="col-6 col-lg-3">
@@ -132,28 +114,15 @@ function OperationsOverview<TData extends RowData>({
                 </div>
             </section>
 
-            {/* 2. Khu vực Charts đã được thay bằng CancelRatePieChart và RevenueBarChart */}
-            <section className="row g-3">
-                {/* Cancel rate PieChart */}
-                <div className="col-12 col-xl-5">
-                    <PieChartStatistics orders={orders} />
-                </div>
-
-                {/* Sản lượng & Doanh thu gia công BarChart */}
-                <div className="col-12 col-xl-7">
-                    <BarChartStatistic orders={orders} />
-                </div>
-            </section>
-
             {/* Order table */}
             <section className="card border-0 shadow-sm rounded-4 overflow-hidden">
                 <div className="card-body p-0">
                     {/* Table heading */}
                     <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 p-3 p-lg-4 border-bottom">
                         <div>
-                            <h5 className="fw-bold mb-1">Đơn đặt hàng từ khách</h5>
+                            <h5 className="fw-bold mb-1">Đơn đặt hàng gần nhất</h5>
                             <p className="text-secondary small mb-0">
-                                Quản lý đơn khách đặt qua sàn, giá trị thanh toán và thời hạn giao hàng.
+                                Hiển thị 5 đơn gần nhất. Xem toàn bộ tại mục Quản lý đơn hàng.
                             </p>
                         </div>
 

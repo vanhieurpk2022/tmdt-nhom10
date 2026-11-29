@@ -25,6 +25,8 @@ import java.util.Comparator;
 @Service
 @RequiredArgsConstructor
 public class FactoryDashboardServiceImp implements FactoryDashboardService {
+    private final com.nhom10.tmdt.service.order.SettlementService settlements;
+    private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final com.nhom10.tmdt.security.FactoryAccess access;
     private final OrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
@@ -148,11 +150,8 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
         // REVENUE
         // =========================
 
-        long totalRevenue =
-                orderRepository.sumRevenueByFactoryId(
-                        factoryId,
-                        from
-                );
+        var financial = settlements.summary(user.getFactory(), null);
+        long totalRevenue = ((Number) financial.get("grossSales")).longValue();
 
         List<DashboardOverviewResponse.AmountItem> breakdown =
                 List.of(
@@ -165,7 +164,11 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
         DashboardOverviewResponse.Revenue revenue =
                 new DashboardOverviewResponse.Revenue(
                         totalRevenue,
-                        breakdown
+                        breakdown,
+                        ((Number) financial.get("netPayable")).longValue(),
+                        ((Number) financial.get("platformFee")).longValue(),
+                        ((Number) financial.get("disbursedAmount")).longValue(),
+                        ((Number) financial.get("remainingAmount")).longValue()
                 );
 
 
@@ -195,13 +198,14 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
 
         List<FactoryOrderDashBoardResponse> res = new ArrayList<>();
         for(Order o : orders) {
-            int cnt = o.getOrderItems().size();
+            var ownItems = o.getOrderItems().stream().filter(i -> i.getProduct()!=null && i.getProduct().getFactory()!=null && factoryId.equals(i.getProduct().getFactory().getId())).toList();
+            int cnt = ownItems.stream().mapToInt(OrderItem::getQuantity).sum();
             res.add(new FactoryOrderDashBoardResponse(
                     o.getId(),
-                    o.getExpectedDeliveryAt() == null ? null : o.getExpectedDeliveryAt().toString(),
+                    o.getCreatedAt() == null ? null : o.getCreatedAt().toString(),
                     o.getUser().getFullname(),
                     cnt,
-                    o.getTotalPrice(),
+                    ownItems.stream().mapToDouble(i -> i.getQuantity()*i.getUnitPrice()).sum(),
                     o.getNote(),
                     o.getStatus()));
 
@@ -211,47 +215,8 @@ public class FactoryDashboardServiceImp implements FactoryDashboardService {
 
     @Override
     public List<FactoryChartOrderResponse> getChartOrders(String email, LocalDate from, LocalDate to) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND));
-
-        if (user.getFactory() == null) {
-            throw new AppException(ErrorCode.NOT_FOUND);
-        }
-        Long factoryId = user.getFactory().getId();
-
-        LocalDate effectiveFrom = from != null ? from : LocalDate.of(2000, 1, 1);
-        LocalDate effectiveTo = to != null ? to : LocalDate.now();
-        if (effectiveFrom.isAfter(effectiveTo)) {
-            return List.of();
-        }
-
-        LocalDateTime fromDateTime = effectiveFrom.atStartOfDay();
-        LocalDateTime toDateTime = effectiveTo.atTime(23, 59, 59, 999_999_999);
-
-        List<Order> orders = orderRepository.findOrdersByFactoryIdAndDateRange(
-                factoryId, fromDateTime, toDateTime);
-
-        List<FactoryChartOrderResponse> res = new ArrayList<>();
-        for (Order o : orders) {
-            int totalQty = 0;
-            double factoryTotal = 0;
-            if (o.getOrderItems() != null) {
-                for (OrderItem it : o.getOrderItems()) {
-                    if (it.getProduct() != null && it.getProduct().getFactory() != null
-                            && factoryId.equals(it.getProduct().getFactory().getId())) {
-                        totalQty += it.getQuantity();
-                        factoryTotal += it.getQuantity() * it.getUnitPrice();
-                    }
-                }
-            }
-            res.add(new FactoryChartOrderResponse(
-                    o.getId(),
-                    o.getCreatedAt() != null ? o.getCreatedAt().toString() : "",
-                    totalQty > 0 ? totalQty : 1,
-                    factoryTotal,
-                    o.getStatus()));
-        }
-        return res;
+        Long factoryId = access.currentUser().getFactory().getId();
+        return reports.completedOrders(factoryId, from, to);
     }
 
     @Override

@@ -22,7 +22,8 @@ public record DashboardOverviewResponse(
 
     public record ReasonCount(CancelReason code, long count) {}
 
-    public record Revenue(long total, List<AmountItem> breakdown) {}
+    public record Revenue(long total, List<AmountItem> breakdown, long netRevenue, long platformFee,
+                          long disbursedAmount, long pendingAmount) {}
 
     public record AmountItem(RevenueType code, long amount) {}
 }

@@ -37,7 +37,7 @@ export interface AdminBarChartItem {
     normalRevenue: number;
 }
 
-export type AdminChartGrouping = "HOUR" | "DAY" | "MONTH" | "YEAR";
+export type AdminChartGrouping = "HOUR" | "DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR";
 
 export interface AdminBarChartResponse {
     fromDate: string;

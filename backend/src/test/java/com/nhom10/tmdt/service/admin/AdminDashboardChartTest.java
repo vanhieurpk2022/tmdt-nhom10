@@ -18,18 +18,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class AdminDashboardChartTest {
+    private final java.util.concurrent.atomic.AtomicLong ids = new java.util.concurrent.atomic.AtomicLong();
     private final OrderRepository orders = mock(OrderRepository.class);
-    private final AdminDashboardServiceImp service = new AdminDashboardServiceImp(orders, null, null, null, null, null);
+    private final AdminDashboardServiceImp service = new AdminDashboardServiceImp(new com.nhom10.tmdt.service.report.DashboardReportService(orders, mock(com.nhom10.tmdt.repo.RefundRepository.class), mock(com.nhom10.tmdt.repo.SettlementPaymentRepository.class), mock(com.nhom10.tmdt.repo.FactoryRepository.class)), orders, null, null, null, null, null);
 
     private Order order(String time, double amount, int quantity) {
-        return Order.builder().createdAt(LocalDateTime.parse(time)).status(OrderStatus.DELIVERED)
-                .totalPrice(amount).orderItems(List.of(OrderItem.builder().quantity(quantity)
+        return Order.builder().id(ids.incrementAndGet()).createdAt(LocalDateTime.parse(time)).status(OrderStatus.DELIVERED).paymentStatus(com.nhom10.tmdt.enums.PaymentStatus.PAID)
+                .totalPrice(amount).orderItems(List.of(OrderItem.builder().product(com.nhom10.tmdt.model.Product.builder().id(1L).factory(com.nhom10.tmdt.model.Factory.builder().id(1L).build()).build()).quantity(quantity)
                         .unitPrice(amount / quantity).build())).build();
     }
 
     @Test void oneDayHas24HoursIncludingMidnightAndLastHour() {
         LocalDate day = LocalDate.of(2026, 11, 28);
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of(
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
                 order("2026-11-28T00:00:00", 100000, 1), order("2026-11-28T23:59:59", 200000, 2)));
         var result = service.getBarChartStats(day, day, null, null);
         assertEquals("HOUR", result.getGroupBy());
@@ -39,21 +40,21 @@ class AdminDashboardChartTest {
         assertEquals(200000, result.getItems().getLast().getRevenue());
         assertEquals(0, result.getItems().get(12).getOrderCount());
         assertEquals(300000, result.getTotalPeriodRevenue());
-        verify(orders).findAllOrdersInDateRange(day.atStartOfDay(), day.atTime(LocalTime.MAX));
+        verify(orders).findForReporting(null, day.atTime(LocalTime.MAX));
     }
 
     @Test void multipleDaysHaveDailyColumnsAndNoMissingEmptyDays() {
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of(order("2026-01-02T15:00:00", 90000, 3)));
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(order("2026-01-02T15:00:00", 90000, 3)));
         var result = service.getBarChartStats(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, " ");
         assertEquals("DAY", result.getGroupBy());
         assertEquals(31, result.getItems().size());
-        assertEquals("02/01", result.getItems().get(1).getLabel());
+        assertEquals("02/01/2026", result.getItems().get(1).getLabel());
         assertEquals(0, result.getItems().getFirst().getOrderCount());
         assertEquals(3, result.getTotalPeriodQuantity());
     }
 
     @Test void multipleMonthsAcrossNewYearStaySeparateAndUseOnlySelectedDates() {
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of(
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
                 order("2025-11-01T12:00:00", 999999, 1), // Ngoài khoảng chọn.
                 order("2025-11-15T12:00:00", 100000, 1),
                 order("2026-01-01T12:00:00", 200000, 2),
@@ -69,12 +70,12 @@ class AdminDashboardChartTest {
     }
 
     @Test void oneLeapYearIsMonthlyAndMultipleYearsAreYearly() {
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of());
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
         var leapYear = service.getBarChartStats(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31), null, null);
         assertEquals("MONTH", leapYear.getGroupBy());
         assertEquals(12, leapYear.getItems().size());
 
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of(
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
                 order("2023-02-01T12:00:00", 100000, 1), order("2025-12-31T23:59:59", 300000, 3)));
         var years = service.getBarChartStats(LocalDate.of(2023, 1, 1), LocalDate.of(2025, 12, 31), null, null);
         assertEquals("YEAR", years.getGroupBy());
@@ -86,8 +87,7 @@ class AdminDashboardChartTest {
 
     @Test void allHistoryStartsAtTheEarliestOrderInsteadOfTruncatingToTwoYears() {
         LocalDate firstDate = LocalDate.now().minusYears(7).withDayOfYear(1);
-        when(orders.findEarliestOrderTime()).thenReturn(firstDate.atTime(9, 0));
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of(
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
                 order(firstDate + "T09:00:00", 500000, 5)));
         var result = service.getBarChartStats(null, null, "all", null);
         assertEquals(firstDate, result.getFromDate());
@@ -98,7 +98,7 @@ class AdminDashboardChartTest {
     }
 
     @Test void emptyHistoryUsesAShortEmptyRangeAnd90DaysGroupsByMonth() {
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of());
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
         var empty = service.getBarChartStats(null, null, "all", null);
         assertEquals(7, empty.getItems().size());
         assertEquals(0, empty.getTotalPeriodOrders());
@@ -107,7 +107,7 @@ class AdminDashboardChartTest {
     }
 
     @Test void explicitGroupingStillWorksAndExplicitDatesTakePriorityOverPreset() {
-        when(orders.findAllOrdersInDateRange(any(), any())).thenReturn(List.of());
+        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
         var result = service.getBarChartStats(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), "all", "MONTH");
         assertEquals("MONTH", result.getGroupBy());
         assertEquals(1, result.getItems().size());

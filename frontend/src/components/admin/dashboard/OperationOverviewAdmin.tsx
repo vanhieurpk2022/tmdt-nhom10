@@ -1,12 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router";
-import { ROUTES } from "../../../routes/routes";
 import {
     faBagShopping,
     faTruckFast,
     faStar,
     faTriangleExclamation,
-    faCoins,
     faShop,
     faRotate,
     faUsers,
@@ -17,15 +14,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
 import StatCard from "./StartCard";
 import { ModalApprove } from "./ModalApprove";
-import AdminBarChartOverTime from "./AdminBarChartOverTime";
-import AdminPieChartsSection from "./AdminPieChartsSection";
+import DashboardAnalytics from "../statistics/DashboardAnalytics";
 import {
     AdminDashboardService,
     type AdminDashboardOverview,
-    type AdminPieChartData,
 } from "../../../api/admin/AdminDashboardService";
 import type { FactoryRegisterResponse } from "../../../dto/factory/FactoryRegister";
-import { formatVnd } from "../../format/FormatMoney";
 import "../../../css/pages/dashboard/dashboard.css";
 
 interface OperationsOverviewAdminProps {
@@ -37,23 +31,20 @@ function OperationsOverviewAdmin({
     data = [],
     onChanged,
 }: OperationsOverviewAdminProps) {
-    const navigate = useNavigate();
     const [showApprove, setShowApprove] = useState(false);
     const [loadingOverview, setLoadingOverview] = useState(false);
     const [overview, setOverview] = useState<AdminDashboardOverview | null>(null);
-    const [pieData, setPieData] = useState<AdminPieChartData | null>(null);
-    const [loadingPie, setLoadingPie] = useState(false);
+    const [reportRefresh, setReportRefresh] = useState(0);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const fetchDashboardData = useCallback(async () => {
         setLoadingOverview(true);
-        setLoadingPie(true);
+        setReportRefresh(v => v + 1);
         setErrorMsg(null);
 
         try {
-            const [overviewRes, pieRes] = await Promise.allSettled([
+            const [overviewRes] = await Promise.allSettled([
                 AdminDashboardService.getOverview(),
-                AdminDashboardService.getPieCharts(),
             ]);
 
             let hasError = false;
@@ -65,19 +56,11 @@ function OperationsOverviewAdmin({
                 console.error("Lỗi khi tải KPI Overview:", overviewRes.reason);
             }
 
-            if (pieRes.status === "fulfilled") {
-                setPieData(pieRes.value);
-            } else {
-                hasError = true;
-                console.error("Lỗi khi tải Pie Charts:", pieRes.reason);
-            }
-
             if (hasError) {
                 setErrorMsg("Không tải được một số thống kê. Vui lòng thử làm mới dữ liệu.");
             }
         } finally {
             setLoadingOverview(false);
-            setLoadingPie(false);
         }
     }, []);
 
@@ -85,8 +68,6 @@ function OperationsOverviewAdmin({
         fetchDashboardData();
     }, [fetchDashboardData]);
 
-    const totalRev = overview?.totalRevenue ?? 0;
-    const actualPlatformRev = overview?.actualPlatformRevenue ?? Math.round(totalRev * 0.08);
     const totalOrders = overview?.totalOrders ?? 0;
     const pendingOrders = overview?.pendingOrders ?? 0;
     const processingOrders = overview?.processingOrders ?? 0;
@@ -147,7 +128,7 @@ function OperationsOverviewAdmin({
                         <FontAwesomeIcon icon={faArrowTrendUp} />
                     </span>
                     <div>
-                        <div className="small text-secondary">Quy mô khách hàng</div>
+                        <div className="small text-secondary">Tài khoản hệ thống</div>
                         <div className="fw-bold text-dark d-flex align-items-center gap-1">
                             <FontAwesomeIcon icon={faUsers} className="text-secondary small" />
                             <span>{totalCustomers.toLocaleString("vi-VN")} tài khoản</span>
@@ -162,7 +143,7 @@ function OperationsOverviewAdmin({
                         <FontAwesomeIcon icon={faBoxesStacked} />
                     </span>
                     <div>
-                        <div className="small text-secondary">Sản phẩm trên kệ sàn</div>
+                        <div className="small text-secondary">Tổng sản phẩm đã tạo</div>
                         <div className="fw-bold text-dark">
                             {totalProducts.toLocaleString("vi-VN")} sản phẩm
                         </div>
@@ -201,22 +182,10 @@ function OperationsOverviewAdmin({
                 </div>
             </section>
 
+            <p className="small text-secondary mb-0">Vận hành lũy kế toàn bộ thời gian</p>
             <section className="row g-3">
-                {/* Thẻ 1: Doanh thu thực nhận của Sàn (Phí sàn) */}
-                <div className="col-12 col-md-6 col-xl-3">
-                    <StatCard
-                        label="Doanh thu Thực nhận (Phí sàn)"
-                        value={formatVnd(actualPlatformRev)}
-                        icon={faCoins}
-                        tone="danger"
-                        note={`Phí sàn 8% • GMV toàn sàn: ${formatVnd(totalRev)}`}
-                        actionText="Đối soát & Giải ngân xưởng →"
-                        onAction={() => navigate(ROUTES.ADMIN_SETTLEMENT)}
-                    />
-                </div>
-
                 {/* Thẻ 2: Tổng đơn đặt hàng */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Tổng đơn đặt hàng"
                         value={`${totalOrders} đơn`}
@@ -227,7 +196,7 @@ function OperationsOverviewAdmin({
                 </div>
 
                 {/* Thẻ 3: Tỷ lệ giao hàng thành công */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Tỷ lệ giao hàng thành công"
                         value={`${deliveryRate}%`}
@@ -238,7 +207,7 @@ function OperationsOverviewAdmin({
                 </div>
 
                 {/* Thẻ 4: Đối tác Xưởng chế tác */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Đối tác Xưởng chế tác"
                         value={`${activeWorkshops} xưởng`}
@@ -254,12 +223,7 @@ function OperationsOverviewAdmin({
                     />
                 </div>
             </section>
-            <section>
-                <AdminBarChartOverTime />
-            </section>
-            <section>
-                <AdminPieChartsSection data={pieData} loading={loadingPie} />
-            </section>
+            <DashboardAnalytics scope="admin" refreshVersion={reportRefresh} />
         </div>
     );
 }

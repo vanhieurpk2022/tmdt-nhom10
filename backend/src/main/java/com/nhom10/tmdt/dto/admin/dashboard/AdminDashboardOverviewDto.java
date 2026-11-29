@@ -14,6 +14,8 @@ public class AdminDashboardOverviewDto {
     private double totalRevenue;             
     private double settledRevenue;          
     private double pendingSettlementRevenue; 
+    private double actualPlatformRevenue;
+    private double totalDeliveredGross;
 
     // Đơn hàng
     private long totalOrders;              

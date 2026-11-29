@@ -50,4 +50,14 @@ class SettlementServiceTest {
         assertEquals(176000L, summary.get("remainingAmount"));
         assertEquals("PARTIAL", summary.get("status"));
     }
+    @Test void defaultViewKeepsHistoricalFeeAndLinesReconcileAfterDiscount() {
+        var order = orders.findAll().getFirst();
+        order.setPlatformFeeRate(0.05);order.setDiscountAmount(110000d);
+        var summary = service.summary(factory,0.08);
+        assertEquals(270000L,summary.get("grossSales"));
+        assertEquals(13500L,summary.get("platformFee"));
+        var row = service.factoryOrders(1L,null).getFirst();
+        @SuppressWarnings("unchecked") var items = (List<Map<String,Object>>) row.get("items");
+        assertEquals(row.get("orderGross"),items.stream().mapToLong(i -> ((Number)i.get("lineTotal")).longValue()).sum());
+    }
 }
