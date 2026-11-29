@@ -34,5 +34,5 @@ export const DashboardReportService = {
     details: async (scope: ReportScope, params: ReportQuery & DetailQuery & { page?: number; size?: number }, signal?: AbortSignal) =>
         (await api.get<ApiResponse<ReportDetails>>(base(scope) + '/details', { params, signal })).data.data,
     exportDetails: async (scope: ReportScope, params: ReportQuery & DetailQuery) =>
-        (await api.get<Blob>(base(scope) + '/export', { params, responseType: 'blob' })).data,
+        (await api.get<Blob>(base(scope) + '/export', { params, responseType: 'blob', timeout: 30_000 })).data,
 };

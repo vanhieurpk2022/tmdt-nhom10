@@ -19,6 +19,7 @@ class SettlementServiceTest {
     private final EntityManager entityManager = mock(EntityManager.class);
     private final SettlementService service = new SettlementService(factories, orders, payments, mock(FactoryAccess.class), entityManager);
     private final Factory factory = Factory.builder().id(1L).name("Xưởng A").build();
+    private Order deliveredOrder;
 
     @BeforeEach void fixture() {
         var own = Product.builder().id(1L).factory(factory).name("Sản phẩm A").build();
@@ -27,7 +28,8 @@ class SettlementServiceTest {
                 OrderItem.builder().product(other).unitPrice(800000).quantity(1).build());
         var delivered = Order.builder().id(1L).status(OrderStatus.DELIVERED).paymentStatus(PaymentStatus.PAID).paymentMethod(PaymentMethod.VNPAY).orderItems(items).build();
         var unpaid = Order.builder().id(2L).status(OrderStatus.DELIVERED).paymentStatus(PaymentStatus.PENDING).paymentMethod(PaymentMethod.VNPAY).orderItems(items).build();
-        when(orders.findAll()).thenReturn(List.of(delivered, unpaid));
+        deliveredOrder = delivered;
+        when(orders.findForSettlement(1L)).thenReturn(List.of(delivered, unpaid));
         when(payments.findByFactoryIdOrderByIdDesc(1L)).thenReturn(List.of());
     }
     @Test void countsOnlyOwnItemsAndCompletedPaidOrders() {
@@ -51,7 +53,7 @@ class SettlementServiceTest {
         assertEquals("PARTIAL", summary.get("status"));
     }
     @Test void defaultViewKeepsHistoricalFeeAndLinesReconcileAfterDiscount() {
-        var order = orders.findAll().getFirst();
+        var order = deliveredOrder;
         order.setPlatformFeeRate(0.05);order.setDiscountAmount(110000d);
         var summary = service.summary(factory,0.08);
         assertEquals(270000L,summary.get("grossSales"));

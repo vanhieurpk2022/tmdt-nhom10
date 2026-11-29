@@ -90,3 +90,25 @@ Qua tab **Driver properties**:
 - Số dư là lũy kế đến cuối ngày kết thúc: xưởng được hưởng trừ các khoản giải ngân đã ghi nhận. Khoản cần thu hồi hiển thị riêng, không bù trừ giữa các xưởng. Đây là doanh thu/đối soát, chưa phải lợi nhuận sau giá vốn.
 - Bấm cột, phần biểu đồ tròn hoặc dòng xếp hạng để xem dữ liệu nguồn. CSV tổng có đủ mốc thời gian và tổng kỳ; CSV chi tiết xuất toàn bộ kết quả lọc trong một giao dịch đọc, có tổng đối chiếu và bảo vệ ô công thức bảng tính.
 - DB đang có bảng đơn hàng được chạy migration trước khi JPA kiểm tra/cập nhật schema. DB rỗng dùng Hibernate tạo schema nền rồi chạy seed/migration; V12 kiểm tra cột/chỉ mục để không tạo trùng. Giữ nguyên migration đã phát hành, không sửa checksum lịch sử.
+
+### Dữ liệu demo cho dashboard
+
+Chạy tại thư mục gốc repo, cần Python 3 và container MySQL `oilia-mysql` đang chạy. Script dùng thư viện chuẩn, không cài thêm gói; mật khẩu được lấy bên trong container.
+
+```powershell
+# Xem trước, chưa ghi DB (mặc định lấy ngày hiện tại giờ Việt Nam)
+python -B backend/scripts/seed_dashboard_demo.py
+# Thêm dữ liệu vào DB local
+python -B backend/scripts/seed_dashboard_demo.py --apply
+# Bổ sung bộ dữ liệu lớn riêng: khoảng 24.000 đơn trong 5 năm
+python -B backend/scripts/seed_dashboard_demo.py --profile large --apply
+# Chỉ kiểm tra dữ liệu đã thêm
+python -B backend/scripts/seed_dashboard_demo.py --verify
+python -B backend/scripts/seed_dashboard_demo.py --profile large --verify
+```
+
+- Có thể truyền `--as-of 2026-11-29` để cố định ngày kết thúc. Bộ `standard` trải 3 năm; bộ `large` trải 5 năm, nhiều hơn ở 90 ngày cuối và có tăng trưởng/mùa cao điểm; Labcos có nhiều đơn nhất. Có bán lẻ, phối hương, giảm giá, COD/VNPay mô phỏng, nhiều trạng thái đơn, hoàn trả và giải ngân.
+- Hai bộ mang mã riêng `DASH-DEMO-V1` và `DASH-DEMO-LARGE-V1`; mỗi bộ chạy lại giữ nguyên, không thêm trùng. Ghi trong một transaction và kiểm tra tổng tiền, liên kết sản phẩm/biến thể, phạm vi xưởng, thời gian, số tiền hoàn và giới hạn giải ngân. Không phải migration, không tự chạy khi khởi động/pull code.
+- Bộ chuẩn dùng 48 khách và 32 công thức; bộ lớn thêm 600 khách và 128 công thức. Khách demo dùng email `@example.invalid`, không có mật khẩu và bị vô hiệu hóa đăng nhập. Công thức demo được lưu đúng thành phần/ml cùng xưởng, ở trạng thái không mở bán. Giữ nguyên sản phẩm, giá, kho bán lẻ, kho ml và tài khoản ngân hàng hiện có.
+- Đơn có ghi chú demo; các biên nhận ghi rõ không chuyển tiền. Thanh toán mô phỏng dùng provider/merchant `DEMO`, trạng thái đóng, không vào hàng đợi VNPay. Không gửi email, không giữ/trừ kho và không gọi ngân hàng/cổng thanh toán.
+- Dashboard đọc trực tiếp dữ liệu này, nên chỉ dùng trên DB đồ án/demo. Sau khi seed, tải lại trang admin/xưởng; chọn 7/30/90 ngày, năm hoặc tất cả để xem các mức phân bố.

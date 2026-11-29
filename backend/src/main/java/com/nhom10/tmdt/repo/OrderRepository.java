@@ -19,9 +19,28 @@ import java.util.Optional;
 
 @RepositoryRestResource(exported = false)
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"orderItems", "orderItems.product", "orderItems.product.factory", "orderItems.product.category"})
-    @Query("SELECT DISTINCT o FROM Order o WHERE o.createdAt <= :until AND (:factoryId IS NULL OR EXISTS (SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId))")
-    List<Order> findForReporting(@Param("factoryId") Long factoryId, @Param("until") java.time.LocalDateTime until);
+    @Query("""
+            SELECT new com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine(
+                o.id,o.status,o.paymentStatus,o.paymentMethod,o.totalPrice,o.payableAmountVnd,o.shippingFee,
+                o.discountAmount,o.platformFeeRate,o.paidAttemptId,o.createdAt,o.deliveredAt,o.cancelReason,
+                i.id,i.quantity,i.unitPrice,p.id,p.name,p.productType,f.id,f.name,c.id,c.name)
+            FROM Order o LEFT JOIN o.orderItems i LEFT JOIN i.product p LEFT JOIN p.factory f LEFT JOIN p.category c
+            WHERE o.createdAt <= :until AND (:factoryId IS NULL OR EXISTS (
+                SELECT own.id FROM OrderItem own WHERE own.order = o AND own.product.factory.id = :factoryId
+            ))
+            ORDER BY o.id,i.id
+            """)
+    List<com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine> findReportLines(
+            @Param("factoryId") Long factoryId, @Param("until") java.time.LocalDateTime until);
+
+    /** Đối soát chỉ đọc đơn đã giao của xưởng, vẫn giữ đủ dòng để phân bổ giảm giá đơn cũ nhiều xưởng. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"orderItems", "orderItems.product", "orderItems.product.factory"})
+    @Query("""
+            SELECT DISTINCT o FROM Order o
+            WHERE (o.status = com.nhom10.tmdt.enums.OrderStatus.DELIVERED OR o.deliveredAt IS NOT NULL)
+              AND EXISTS (SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId)
+            """)
+    List<Order> findForSettlement(@Param("factoryId") Long factoryId);
 
     // --- Quản trị khách hàng & thống kê user ---
     long countByUserId(Long userId);

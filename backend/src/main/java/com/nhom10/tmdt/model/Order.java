@@ -79,6 +79,7 @@ public class Order {
     private List<MixingInventoryAllocation> mixingInventoryAllocations;
 
     @OneToMany(mappedBy = "order")
+    @org.hibernate.annotations.BatchSize(size = 64)
     private List<Refund> refunds;
 
     @Column(name = "subtotal_price", nullable = false)

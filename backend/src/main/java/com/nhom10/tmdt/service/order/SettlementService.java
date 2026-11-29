@@ -56,7 +56,7 @@ public class SettlementService {
         Double previewRate = requestedRate != null && Math.abs(requestedRate-defaultRate)>0.000001 ? requestedRate : null;
         long disbursed = payments.findByFactoryIdOrderByIdDesc(factoryId).stream().mapToLong(SettlementPayment::getAmount).sum();
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Order order : orders.findAll().stream().filter(RevenueAccounting::recognized).sorted(Comparator.comparing(Order::getId)).toList()) {
+        for (Order order : orders.findForSettlement(factoryId).stream().filter(RevenueAccounting::recognized).sorted(Comparator.comparing(Order::getId)).toList()) {
             var items = items(order, factoryId);
             if (items.isEmpty()) continue;
             var lines = RevenueAccounting.lines(order, previewRate).stream().filter(l -> factoryId.equals(l.factoryId())).toList();

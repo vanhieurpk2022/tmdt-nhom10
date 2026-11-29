@@ -1,6 +1,7 @@
 package com.nhom10.tmdt.service.admin;
 
 import com.nhom10.tmdt.dto.admin.dashboard.AdminBarChartItemDto;
+import com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine;
 import com.nhom10.tmdt.enums.OrderStatus;
 import com.nhom10.tmdt.model.Order;
 import com.nhom10.tmdt.model.OrderItem;
@@ -23,15 +24,20 @@ class AdminDashboardChartTest {
     private final AdminDashboardServiceImp service = new AdminDashboardServiceImp(new com.nhom10.tmdt.service.report.DashboardReportService(orders, mock(com.nhom10.tmdt.repo.RefundRepository.class), mock(com.nhom10.tmdt.repo.SettlementPaymentRepository.class), mock(com.nhom10.tmdt.repo.FactoryRepository.class)), orders, null, null, null, null, null);
 
     private Order order(String time, double amount, int quantity) {
-        return Order.builder().id(ids.incrementAndGet()).createdAt(LocalDateTime.parse(time)).status(OrderStatus.DELIVERED).paymentStatus(com.nhom10.tmdt.enums.PaymentStatus.PAID)
-                .totalPrice(amount).orderItems(List.of(OrderItem.builder().product(com.nhom10.tmdt.model.Product.builder().id(1L).factory(com.nhom10.tmdt.model.Factory.builder().id(1L).build()).build()).quantity(quantity)
+        long id = ids.incrementAndGet();
+        return Order.builder().id(id).createdAt(LocalDateTime.parse(time)).status(OrderStatus.DELIVERED).paymentStatus(com.nhom10.tmdt.enums.PaymentStatus.PAID)
+                .totalPrice(amount).orderItems(List.of(OrderItem.builder().id(id).product(com.nhom10.tmdt.model.Product.builder().id(1L).factory(com.nhom10.tmdt.model.Factory.builder().id(1L).build()).build()).quantity(quantity)
                         .unitPrice(amount / quantity).build())).build();
+    }
+
+    private void source(Order... source) {
+        when(orders.findReportLines(isNull(), any())).thenAnswer(call ->
+                java.util.Arrays.stream(source).flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList());
     }
 
     @Test void oneDayHas24HoursIncludingMidnightAndLastHour() {
         LocalDate day = LocalDate.of(2026, 11, 28);
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
-                order("2026-11-28T00:00:00", 100000, 1), order("2026-11-28T23:59:59", 200000, 2)));
+        source(order("2026-11-28T00:00:00", 100000, 1), order("2026-11-28T23:59:59", 200000, 2));
         var result = service.getBarChartStats(day, day, null, null);
         assertEquals("HOUR", result.getGroupBy());
         assertEquals(24, result.getItems().size());
@@ -40,11 +46,11 @@ class AdminDashboardChartTest {
         assertEquals(200000, result.getItems().getLast().getRevenue());
         assertEquals(0, result.getItems().get(12).getOrderCount());
         assertEquals(300000, result.getTotalPeriodRevenue());
-        verify(orders).findForReporting(null, day.atTime(LocalTime.MAX));
+        verify(orders).findReportLines(null, day.atTime(LocalTime.MAX));
     }
 
     @Test void multipleDaysHaveDailyColumnsAndNoMissingEmptyDays() {
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(order("2026-01-02T15:00:00", 90000, 3)));
+        source(order("2026-01-02T15:00:00", 90000, 3));
         var result = service.getBarChartStats(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, " ");
         assertEquals("DAY", result.getGroupBy());
         assertEquals(31, result.getItems().size());
@@ -54,12 +60,12 @@ class AdminDashboardChartTest {
     }
 
     @Test void multipleMonthsAcrossNewYearStaySeparateAndUseOnlySelectedDates() {
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
+        source(
                 order("2025-11-01T12:00:00", 999999, 1), // Ngoài khoảng chọn.
                 order("2025-11-15T12:00:00", 100000, 1),
                 order("2026-01-01T12:00:00", 200000, 2),
                 order("2026-02-10T23:59:59", 300000, 3),
-                order("2026-02-11T00:00:00", 999999, 1)));
+                order("2026-02-11T00:00:00", 999999, 1));
         var result = service.getBarChartStats(LocalDate.of(2025, 11, 15), LocalDate.of(2026, 2, 10), null, null);
         assertEquals("MONTH", result.getGroupBy());
         assertEquals(List.of("11/2025", "12/2025", "01/2026", "02/2026"),
@@ -70,13 +76,12 @@ class AdminDashboardChartTest {
     }
 
     @Test void oneLeapYearIsMonthlyAndMultipleYearsAreYearly() {
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
+        source();
         var leapYear = service.getBarChartStats(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31), null, null);
         assertEquals("MONTH", leapYear.getGroupBy());
         assertEquals(12, leapYear.getItems().size());
 
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
-                order("2023-02-01T12:00:00", 100000, 1), order("2025-12-31T23:59:59", 300000, 3)));
+        source(order("2023-02-01T12:00:00", 100000, 1), order("2025-12-31T23:59:59", 300000, 3));
         var years = service.getBarChartStats(LocalDate.of(2023, 1, 1), LocalDate.of(2025, 12, 31), null, null);
         assertEquals("YEAR", years.getGroupBy());
         assertEquals(List.of("2023", "2024", "2025"), years.getItems().stream().map(AdminBarChartItemDto::getLabel).toList());
@@ -87,8 +92,7 @@ class AdminDashboardChartTest {
 
     @Test void allHistoryStartsAtTheEarliestOrderInsteadOfTruncatingToTwoYears() {
         LocalDate firstDate = LocalDate.now().minusYears(7).withDayOfYear(1);
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of(
-                order(firstDate + "T09:00:00", 500000, 5)));
+        source(order(firstDate + "T09:00:00", 500000, 5));
         var result = service.getBarChartStats(null, null, "all", null);
         assertEquals(firstDate, result.getFromDate());
         assertEquals("YEAR", result.getGroupBy());
@@ -98,7 +102,7 @@ class AdminDashboardChartTest {
     }
 
     @Test void emptyHistoryUsesAShortEmptyRangeAnd90DaysGroupsByMonth() {
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
+        source();
         var empty = service.getBarChartStats(null, null, "all", null);
         assertEquals(7, empty.getItems().size());
         assertEquals(0, empty.getTotalPeriodOrders());
@@ -107,7 +111,7 @@ class AdminDashboardChartTest {
     }
 
     @Test void explicitGroupingStillWorksAndExplicitDatesTakePriorityOverPreset() {
-        when(orders.findForReporting(isNull(), any())).thenReturn(List.of());
+        source();
         var result = service.getBarChartStats(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), "all", "MONTH");
         assertEquals("MONTH", result.getGroupBy());
         assertEquals(1, result.getItems().size());

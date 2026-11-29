@@ -1,6 +1,8 @@
 package com.nhom10.tmdt.service.report;
 
 import com.nhom10.tmdt.enums.*;
+import com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine;
+import com.nhom10.tmdt.dto.admin.dashboard.ReportRefund;
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +28,8 @@ class DashboardReportServiceTest {
                 .status(OrderStatus.DELIVERED).paymentMethod(PaymentMethod.VNPAY).paymentStatus(PaymentStatus.PAID)
                 .platformFeeRate(.08).discountAmount(0d).totalPrice(330000d).shippingFee(30000d)
                 .orderItems(List.of(OrderItem.builder().id(1L).product(product).quantity(3).unitPrice(100000).build())).build();
-        when(orders.findForReporting(any(),any())).thenReturn(List.of(order));
-        when(refunds.findAll()).thenReturn(List.of());when(factories.findAll()).thenReturn(List.of(factory));
+        when(orders.findReportLines(any(),any())).thenAnswer(call -> ReportOrderLine.fromOrder(order));
+        when(refunds.findReportRefunds(any(),any())).thenReturn(List.of());when(factories.findAll()).thenReturn(List.of(factory));
         when(payments.findAll()).thenReturn(List.of());when(payments.findByFactoryIdOrderByIdDesc(1L)).thenReturn(List.of());
     }
     @Test void recognizesDeliveryInItsOwnPeriodNotOrderCreationAndFillsEmptyDays() {
@@ -45,7 +47,7 @@ class DashboardReportServiceTest {
     }
     @Test void refundsAreAdjustmentsInProcessingPeriodAndUnrecognizedCancelledRefundIsCashOnly() {
         var r=Refund.builder().id(1L).order(order).status(RefundStatus.SUCCEEDED).amountVnd(330000L).processedAt(LocalDateTime.of(2025,3,1,0,0)).build();
-        when(refunds.findAll()).thenReturn(List.of(r));
+        when(refunds.findReportRefunds(any(),any())).thenAnswer(call -> List.of(ReportRefund.fromRefund(r)));
         var feb=service.report(null,from,to,null,"AUTO");assertEquals(300000,feb.current().getRevenue());
         var march=service.report(null,LocalDate.of(2025,3,1),LocalDate.of(2025,3,31),null,"AUTO");
         assertEquals(-300000,march.current().getRevenue());assertEquals(-24000,march.current().getPlatformFee());assertEquals(330000,march.current().getCashRefunds());
@@ -59,12 +61,13 @@ class DashboardReportServiceTest {
         var details=service.details(1L,from,to,null,"AUTO","revenue",null,null,null,0,20);
         assertEquals(300000,report.current().getRevenue());assertEquals(report.current().getRevenue(),details.totals().getRevenue());
         assertTrue(details.content().stream().allMatch(e->e.factoryId()==1L));
-        verify(orders,atLeastOnce()).findForReporting(eq(1L),any());
+        verify(orders,atLeastOnce()).findReportLines(eq(1L),any());
+        verify(refunds,atLeastOnce()).findReportRefunds(eq(1L),any());
     }
     @Test void percentageUsesSameUnitAndNoDataHasNoInventedSlices() {
         order.setCreatedAt(from.atTime(9,0));
         var report=service.report(null,from,to,null,"AUTO");assertEquals(100,report.breakdowns().get("method").getFirst().percentage());
-        when(orders.findForReporting(any(),any())).thenReturn(List.of());
+        when(orders.findReportLines(any(),any())).thenReturn(List.of());
         report=service.report(null,from,to,null,"AUTO");assertTrue(report.breakdowns().values().stream().allMatch(List::isEmpty));
     }
     @Test void groupingAndValidationAreSharedAcrossRoles() {
@@ -82,7 +85,7 @@ class DashboardReportServiceTest {
         for(long i=1;i<=121;i++) source.add(Order.builder().id(i).createdAt(order.getCreatedAt()).deliveredAt(order.getDeliveredAt())
                 .status(order.getStatus()).paymentStatus(order.getPaymentStatus()).paymentMethod(order.getPaymentMethod())
                 .platformFeeRate(.08).orderItems(order.getOrderItems()).build());
-        when(orders.findForReporting(any(),any())).thenReturn(source);
+        when(orders.findReportLines(any(),any())).thenAnswer(call -> source.stream().flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList());
         var csv = service.export(null,from,to,null,"AUTO","revenue",null,null,null);
         assertTrue(csv.startsWith("\uFEFF"));assertEquals(124,csv.lines().count());
         order.getOrderItems().getFirst().getProduct().setName("=SUM(1,1)\nquoted\"name");

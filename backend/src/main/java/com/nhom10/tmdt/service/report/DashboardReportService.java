@@ -2,6 +2,7 @@ package com.nhom10.tmdt.service.report;
 
 import com.nhom10.tmdt.dto.admin.dashboard.DashboardReport;
 import com.nhom10.tmdt.dto.admin.dashboard.DashboardReport.*;
+import com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine;
 import com.nhom10.tmdt.enums.*;
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
@@ -112,7 +113,8 @@ public class DashboardReportService {
         if ((from==null)!=(to==null)) throw bad("Chọn đủ ngày bắt đầu và kết thúc");
         if (from != null) ReportRange.of(from, to, groupBy, today);
         if (to==null) to=today;
-        var source=orders.findForReporting(factoryId,to.atTime(LocalTime.MAX));
+        var byOrder=ReportOrderLine.toOrders(orders.findReportLines(factoryId,to.atTime(LocalTime.MAX)));
+        var source=new ArrayList<>(byOrder.values());
         if (from==null) from=switch(period==null?"30days":period) {
             case "all" -> source.stream().map(Order::getCreatedAt).filter(Objects::nonNull).map(LocalDateTime::toLocalDate).min(LocalDate::compareTo).orElse(today.minusDays(6));
             case "today" -> today; case "7days" -> today.minusDays(6); case "30days" -> today.minusDays(29);
@@ -120,8 +122,8 @@ public class DashboardReportService {
             case "1year", "year" -> today.minusYears(1).plusDays(1); default -> throw bad("Khoảng thời gian không hợp lệ");
         };
         ReportRange range=ReportRange.of(from,to,groupBy,today);
-        var ids=source.stream().map(Order::getId).collect(Collectors.toSet());
-        var refundMap=refunds.findAll().stream().filter(r -> r.getOrder()!=null && ids.contains(r.getOrder().getId()))
+        var refundMap=refunds.findReportRefunds(factoryId,to.atTime(LocalTime.MAX)).stream().filter(r -> byOrder.containsKey(r.orderId()))
+                .map(r -> r.toRefund(byOrder.get(r.orderId())))
                 .collect(Collectors.groupingBy(r -> r.getOrder().getId()));
         List<Entry> events=new ArrayList<>(); int missingDates=0;
         for (Order order:source) {

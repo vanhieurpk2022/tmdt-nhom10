@@ -16,6 +16,7 @@ public final class RevenueAccounting {
     public record RefundLine(Line line, Refund refund, long cash, long goods, long fee) {}
     /** Thu dư/thu muộn được hoàn là dòng tiền ra, không phải giảm doanh thu đơn đã giao. */
     public static List<RefundLine> refunds(Order order, List<Refund> refunds, Double previewRate) {
+        if (refunds.isEmpty()) return List.of();
         var lines = lines(order, previewRate);
         var weights = lines.stream().map(Line::goods).toList();
         var feeWeights = lines.stream().map(Line::fee).toList();
