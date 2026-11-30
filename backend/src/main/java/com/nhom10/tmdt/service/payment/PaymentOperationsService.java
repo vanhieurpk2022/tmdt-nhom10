@@ -2,6 +2,7 @@ package com.nhom10.tmdt.service.payment;
 
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +19,7 @@ public class PaymentOperationsService {
     private final PaymentAttemptRepository attempts;
     private final VnPayPaymentService payments;
     private final Clock clock;
-    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
+    private final OrderLocks orderLocks;
 
     @Transactional(readOnly = true)
     public List<PaymentEvent> reviews(int page) {

@@ -8,7 +8,7 @@ import java.time.Clock;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OrderStatusTest {
-    private final OrderCancellationService service = new OrderCancellationService(null, null, null, null, null, Clock.systemUTC(), null);
+    private final OrderCancellationService service = new OrderCancellationService(null, null, null, null, null, Clock.systemUTC(), null, null);
     @Test void deliveringCodBecomesPaidWhenDelivered() {
         var order = Order.builder().status(OrderStatus.DELIVERING).paymentMethod(PaymentMethod.COD)
                 .paymentStatus(PaymentStatus.PENDING).checkoutFingerprint("test").build();

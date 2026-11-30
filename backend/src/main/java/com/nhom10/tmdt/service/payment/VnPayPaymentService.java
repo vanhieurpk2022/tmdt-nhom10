@@ -7,6 +7,7 @@ import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
 import com.nhom10.tmdt.service.imp.OrderService;
 import com.nhom10.tmdt.service.order.CheckoutIdentity;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -37,7 +38,7 @@ public class VnPayPaymentService {
     private final VnPayProperties properties;
     private final Clock clock;
     private final EntityManager entityManager;
-    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
+    private final OrderLocks orderLocks;
     private final PaymentAllocations allocations;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

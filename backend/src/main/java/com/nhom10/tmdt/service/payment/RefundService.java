@@ -10,12 +10,12 @@ import com.nhom10.tmdt.model.Order;
 import com.nhom10.tmdt.model.PaymentAttempt;
 import com.nhom10.tmdt.model.PaymentEvent;
 import com.nhom10.tmdt.model.Refund;
-import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.PaymentAttemptRepository;
 import com.nhom10.tmdt.repo.PaymentEventRepository;
 import com.nhom10.tmdt.repo.RefundRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -42,7 +42,8 @@ public class RefundService {
     private final PaymentEventRepository events;
     private final EntityManager entityManager;
     private final Clock clock;
-    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
+    private final OrderLocks orderLocks;
+    private final PaymentAllocations allocations;
 
     @Transactional(readOnly = true)
     public List<Summary> list(Long orderId, RefundStatus status, int page) {
@@ -71,7 +72,7 @@ public class RefundService {
         if (refunds.findByOrderIdAndRequestKey(order.getId(), key).isPresent() || hasReservation(order, attempt, null)) return;
         validateCapture(order, attempt);
         Refund refund = Refund.builder().order(order).paymentAttemptId(attempt.getId())
-                .amountVnd(attempt.getAmountVnd()).requestKey(key).reason(reason).requestedBy(actor).build();
+                .amountVnd(allocations.amount(order, attempt)).requestKey(key).reason(reason).requestedBy(actor).build();
         if (account != null) {
             refund.setBankName(account.bankName());
             refund.setAccountNumber(account.accountNumber());
@@ -140,14 +141,15 @@ public class RefundService {
     private void validateRefund(Refund refund) {
         PaymentAttempt attempt = lockAttempt(refund.getPaymentAttemptId());
         validateCapture(refund.getOrder(), attempt);
-        if (!Objects.equals(refund.getAmountVnd(), attempt.getAmountVnd())
+        if (!Objects.equals(refund.getAmountVnd(), allocations.amount(refund.getOrder(), attempt))
                 || hasReservation(refund.getOrder(), attempt, refund.getId())) {
             throw conflict("Số tiền không khớp hoặc giao dịch đã có yêu cầu hoàn tiền khác");
         }
     }
 
     private void validateCapture(Order order, PaymentAttempt attempt) {
-        if (order.getPaymentMethod() != PaymentMethod.VNPAY || !order.getId().equals(attempt.getOrderId())
+        allocations.amount(order, attempt);
+        if (order.getPaymentMethod() != PaymentMethod.VNPAY
                 || !"VNPAY".equals(attempt.getProvider()) || !"VND".equals(attempt.getCurrency())
                 || !"SUCCESS".equals(attempt.getStatus()) || attempt.getReceiptNo() == null
                 || !attempt.getReceiptNo().matches("[0-9]{1,15}")
@@ -167,7 +169,7 @@ public class RefundService {
 
     private Refund lock(Long id) {
         Refund found = refunds.findById(id).orElseThrow(VnPayPaymentService::notFound);
-        Order order = orderLocks.lock(found.getOrder().getId());
+        orderLocks.lock(found.getOrder().getId());
         Refund refund = refunds.lockById(id).orElseThrow(VnPayPaymentService::notFound);
         entityManager.refresh(refund, LockModeType.PESSIMISTIC_WRITE);
         return refund;
@@ -187,7 +189,7 @@ public class RefundService {
         List<Refund> history = refunds.findByOrderIdOrderByIdAsc(order.getId());
         boolean allRefunded = !captures.isEmpty() && captures.stream().allMatch(a -> a.getReceiptNo() != null
                 && history.stream().anyMatch(r -> a.getId().equals(r.getPaymentAttemptId())
-                && Objects.equals(r.getAmountVnd(), a.getAmountVnd()) && r.getStatus() == RefundStatus.SUCCEEDED));
+                && Objects.equals(r.getAmountVnd(), allocations.amount(order, a)) && r.getStatus() == RefundStatus.SUCCEEDED));
         order.setPaymentStatus(allRefunded ? PaymentStatus.REFUNDED : PaymentStatus.REFUND_PENDING);
     }
 
@@ -200,7 +202,8 @@ public class RefundService {
 
     private void resolveMoneyReviews(Refund refund) {
         for (PaymentEvent event : events.findByAttemptIdAndStatusOrderByIdAsc(refund.getPaymentAttemptId(), "OPEN")) {
-            if (Set.of("ORDER_CANCELLED", "LATE_PAYMENT", "OVERPAYMENT", "REFUND_NEEDS_REVIEW", "REFUND_FAILED")
+            if (Objects.equals(event.getOrderId(), refund.getOrder().getId())
+                    && Set.of("ORDER_CANCELLED", "LATE_PAYMENT", "OVERPAYMENT", "REFUND_NEEDS_REVIEW", "REFUND_FAILED")
                     .contains(event.getType())) {
                 event.setStatus("RESOLVED");
                 event.setResolvedAt(clock.instant());

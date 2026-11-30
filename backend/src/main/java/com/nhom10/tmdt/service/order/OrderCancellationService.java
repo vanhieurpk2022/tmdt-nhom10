@@ -14,6 +14,7 @@ import com.nhom10.tmdt.repo.PaymentEventRepository;
 import com.nhom10.tmdt.service.imp.OrderService;
 import com.nhom10.tmdt.service.payment.InventoryReservationService;
 import com.nhom10.tmdt.service.payment.RefundService;
+import com.nhom10.tmdt.service.payment.PaymentAllocations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class OrderCancellationService {
     private final RefundService refunds;
     private final Clock clock;
     private final OrderLocks orderLocks;
+    private final PaymentAllocations allocations;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse cancel(String email, Long id, CancelOrderRequest request) {
@@ -128,7 +130,7 @@ public class OrderCancellationService {
                     && "SUCCESS".equals(attempt.getStatus()) && "VNPAY".equals(attempt.getProvider())
                     && "VND".equals(attempt.getCurrency()) && attempt.getReceiptNo() != null
                     && !attempt.getReceiptNo().isBlank()
-                    && Objects.equals(order.getPayableAmountVnd(), attempt.getAmountVnd()))
+                    && Objects.equals(order.getPayableAmountVnd(), allocations.amount(order, attempt)))
                     .findFirst().orElseThrow(() -> conflict("Không tìm thấy giao dịch đã thanh toán hợp lệ"));
         }
         throw conflict("Trạng thái thanh toán cần được kiểm tra trước khi hủy đơn");

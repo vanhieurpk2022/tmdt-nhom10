@@ -1,6 +1,5 @@
 package com.nhom10.tmdt.repo;
 
-import com.nhom10.tmdt.enums.CancelReason;
 import com.nhom10.tmdt.enums.OrderStatus;
 import com.nhom10.tmdt.model.Order;
 import jakarta.persistence.LockModeType;

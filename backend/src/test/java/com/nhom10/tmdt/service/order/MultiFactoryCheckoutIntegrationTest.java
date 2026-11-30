@@ -41,10 +41,13 @@ class MultiFactoryCheckoutIntegrationTest {
     @Autowired VnPayPaymentService payments;
     @Autowired PaymentAttemptRepository attempts;
     @Autowired PaymentAllocationRepository allocations;
+    @Autowired RefundService refunds;
+    @Autowired PaymentEventRepository events;
     @MockitoBean VnPayGatewayProvider gateways;
     @MockitoBean ShippingFeeService shipping;
     @MockitoBean PaymentJobs jobs;
     @MockitoSpyBean InventoryReservationService inventory;
+    @MockitoSpyBean java.time.Clock clock;
 
     record Fixture(String email, Long userId, Long addressId, List<Long> cartIds, List<Long> variantIds, List<Integer> stocks) {
         CreateOrderRequest request(String voucher) { return new CreateOrderRequest(addressId, cartIds, PaymentMethod.COD, null, null, voucher); }
@@ -53,7 +56,7 @@ class MultiFactoryCheckoutIntegrationTest {
     <T> T tx(Supplier<T> action) { return new TransactionTemplate(transactions).execute(status -> action.get()); }
 
     @BeforeEach void mockShipping() {
-        reset(inventory);
+        reset(inventory, clock);
         when(gateways.gateway()).thenReturn(new VnPayGateway("MFTEST01", "test-secret",
             java.net.URI.create("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"),
             java.net.URI.create("http://localhost:8080/payments/vnpay/return"), java.time.Clock.systemUTC()));
@@ -194,5 +197,99 @@ class MultiFactoryCheckoutIntegrationTest {
         assertNull(response.checkout()); assertNull(response.order().checkoutGroupId());
         assertEquals("00",payments.apply(callback(response,"00","00")));
         assertEquals(PaymentStatus.PAID,payments.status(fixture.email(),null,response.txnRef()).paymentStatus());
+        cancellations.cancel(fixture.email(),response.order().id(),paidCancellation());
+        var refund = refunds.list(response.order().id(),null,0).getFirst();
+        assertEquals((long)response.order().totalPrice(),refund.amountVnd());
+        refunds.approve(refund.id(),"admin@checkout.test"); refunds.complete(refund.id(),true,null,"admin@checkout.test");
+        assertEquals(PaymentStatus.REFUNDED,payments.status(fixture.email(),null,response.txnRef()).paymentStatus());
+    }
+    CancelOrderRequest paidCancellation() {
+        return new CancelOrderRequest(CancelReason.CUSTOMER_CHANGED_MIND,null,
+            new RefundBankAccount("NCB","1234567890","CHECKOUT TEST",true));
+    }
+    @Test void cancellingPaidChildRefundsOnlyItsAllocationAndPreservesOtherFactory() {
+        Fixture fixture = fixture(); Voucher voucher = voucher(false);
+        var request = new CreateOrderRequest(fixture.addressId(),fixture.cartIds(),PaymentMethod.VNPAY,null,null,voucher.getCode());
+        var response = payments.checkout(fixture.email(),request,UUID.randomUUID().toString(),"127.0.0.1");
+        payments.apply(callback(response,"00","00"));
+        var child = response.checkout().orders().getLast();
+        assertThrows(ResponseStatusException.class, () -> cancellations.cancel(fixture.email(),child.id(),new CancelOrderRequest(CancelReason.CUSTOMER_CHANGED_MIND,null,null)));
+        cancellations.cancel(fixture.email(),child.id(),paidCancellation());
+        cancellations.cancel(fixture.email(),child.id(),paidCancellation());
+        var history = refunds.list(child.id(),null,0);
+        assertEquals(1,history.size()); assertEquals((long)child.totalPrice(),history.getFirst().amountVnd());
+        assertEquals("1234567890",history.getFirst().refundAccount().accountNumber());
+        Long id = history.getFirst().id(); refunds.approve(id,"admin@checkout.test");
+        refunds.complete(id,false,"Transfer failed","admin@checkout.test");
+        refunds.approve(id,"admin@checkout.test"); refunds.complete(id,true,null,"admin@checkout.test");
+        refunds.complete(id,true,null,"admin@checkout.test");
+        var group = orders.getCheckout(fixture.email(),response.checkout().id());
+        assertEquals(PaymentStatus.PAID,group.orders().getFirst().paymentStatus());
+        assertEquals(PaymentStatus.REFUNDED,group.orders().getLast().paymentStatus());
+        assertEquals(fixture.stocks().getLast(),stock(fixture.variantIds().getLast()));
+        assertEquals(fixture.stocks().getFirst()-1,stock(fixture.variantIds().getFirst()));
+    }
+    @Test void lateGroupCaptureRefundsCancelledChildAndPaysRemainingChild() {
+        Fixture fixture = fixture();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+        var cancelled = response.checkout().orders().getFirst();
+        cancellations.cancel(fixture.email(),cancelled.id(),new CancelOrderRequest(CancelReason.CUSTOMER_CHANGED_MIND,null,null));
+        assertEquals("00",payments.apply(callback(response,"00","00")));
+        assertEquals((long)cancelled.totalPrice(),refunds.list(cancelled.id(),null,0).getFirst().amountVnd());
+        var group = orders.getCheckout(fixture.email(),response.checkout().id());
+        assertEquals(OrderStatus.CANCELLED,group.orders().getFirst().status());
+        assertEquals(PaymentStatus.REFUND_PENDING,group.orders().getFirst().paymentStatus());
+        assertEquals(PaymentStatus.PAID,group.orders().getLast().paymentStatus());
+    }
+    @Test void retryExcludesCancelledChildAndLateOldPaymentCannotDoubleFulfil() {
+        Fixture fixture = fixture();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+        var cancelled = response.checkout().orders().getFirst(); var active = response.checkout().orders().getLast();
+        cancellations.cancel(fixture.email(),cancelled.id(),new CancelOrderRequest(CancelReason.CUSTOMER_CHANGED_MIND,null,null));
+        var retry = payments.retry(fixture.email(),active.id(),UUID.randomUUID().toString(),"127.0.0.1");
+        var retryAttempt = attempts.findByTxnRef(retry.txnRef()).orElseThrow();
+        assertEquals((long)active.totalPrice(),retryAttempt.getAmountVnd());
+        assertEquals(1,allocations.findByAttemptIdOrderByOrderIdAsc(retryAttempt.getId()).size());
+        var paid = callback(retry,"00","00");
+        payments.apply(new VnPayGateway.Callback(paid.txnRef(),paid.merchantCode(),retryAttempt.getAmountVnd(),
+            paid.responseCode(),paid.transactionStatus(),paid.transactionNo(),paid.bankCode(),paid.payDate()));
+        payments.apply(callback(response,"00","00"));
+        assertEquals((long)active.totalPrice(),refunds.list(active.id(),null,0).getFirst().amountVnd());
+        assertEquals(response.checkout().totalPrice(),refunds.list(active.id(),null,0).getFirst().amountVnd()+refunds.list(cancelled.id(),null,0).getFirst().amountVnd());
+        var firstRefund = refunds.list(cancelled.id(),null,0).getFirst();
+        refunds.approve(firstRefund.id(),"admin@checkout.test"); refunds.complete(firstRefund.id(),true,null,"admin@checkout.test");
+        assertTrue(events.findByAttemptIdAndStatusOrderByIdAsc(attempts.findByTxnRef(response.txnRef()).orElseThrow().getId(),"OPEN")
+            .stream().anyMatch(event -> event.getOrderId().equals(active.id()) && event.getType().equals("OVERPAYMENT")));
+        assertEquals(PaymentStatus.PAID,orders.getCheckout(fixture.email(),response.checkout().id()).orders().getLast().paymentStatus());
+    }
+    @Test void concurrentDuplicateCallbacksAndCancellationSerializeWithoutDoubleRefund() throws Exception {
+        Fixture fixture = fixture();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+        var callback = callback(response,"00","00");
+        var child = response.checkout().orders().getLast();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(3)) {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var first = pool.submit(() -> { start.await(); return payments.apply(callback); });
+            var second = pool.submit(() -> { start.await(); return payments.apply(callback); });
+            var cancel = pool.submit(() -> { start.await(); return cancellations.cancel(fixture.email(),child.id(),paidCancellation()); });
+            start.countDown(); first.get(20,java.util.concurrent.TimeUnit.SECONDS); second.get(20,java.util.concurrent.TimeUnit.SECONDS); cancel.get(20,java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertEquals(1,refunds.list(child.id(),null,0).size());
+        assertEquals((long)child.totalPrice(),refunds.list(child.id(),null,0).getFirst().amountVnd());
+        assertEquals(fixture.stocks().getLast(),stock(fixture.variantIds().getLast()));
+        assertEquals(PaymentStatus.PAID,orders.getCheckout(fixture.email(),response.checkout().id()).orders().getFirst().paymentStatus());
+    }
+    @Test void expiredGroupReleasesEachStockOnceButUnknownPaymentKeepsReservations() {
+        for(boolean unknown : List.of(false,true)) {
+            Fixture fixture = fixture();
+            var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+            if(unknown) payments.apply(callback(response,"99","99"));
+            var expiredAt = clock.instant().plusSeconds(1900);
+            doReturn(expiredAt).when(clock).instant();
+            for(var child : response.checkout().orders()) { payments.expireOrder(child.id()); payments.expireOrder(child.id()); }
+            var group = orders.getCheckout(fixture.email(),response.checkout().id());
+            assertTrue(group.orders().stream().allMatch(order -> order.status()==(unknown?OrderStatus.PENDING_PAYMENT:OrderStatus.CANCELLED)));
+            for(int i=0;i<2;i++) assertEquals(fixture.stocks().get(i)-(unknown?1:0),stock(fixture.variantIds().get(i)));
+        }
     }
 }

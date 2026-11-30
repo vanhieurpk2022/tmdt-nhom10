@@ -6,11 +6,10 @@ import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.order.OrderCancellationService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -24,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -36,7 +34,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
     private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final UserRepository userRepository;
     private final OrderCancellationService cancellations;
-    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
+    private final OrderLocks orderLocks;
 
     private Long resolveFactoryId(UserDetails userDetails) {
         if (userDetails != null && userDetails.getUsername() != null) {
