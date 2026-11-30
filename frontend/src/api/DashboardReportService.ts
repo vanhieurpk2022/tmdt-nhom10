@@ -30,9 +30,9 @@ export interface DetailQuery { metric?: ReportMetric | 'all'; dimension?: string
 const base = (scope: ReportScope) => scope === 'admin' ? '/admin/dashboard/report' : '/manager/dashboard/report';
 export const DashboardReportService = {
     report: async (scope: ReportScope, params: ReportQuery, signal?: AbortSignal) =>
-        (await api.get<ApiResponse<DashboardReport>>(base(scope), { params, signal })).data.data,
+        (await api.get<ApiResponse<DashboardReport>>(base(scope), { params, signal, timeout: 30_000 })).data.data,
     details: async (scope: ReportScope, params: ReportQuery & DetailQuery & { page?: number; size?: number }, signal?: AbortSignal) =>
-        (await api.get<ApiResponse<ReportDetails>>(base(scope) + '/details', { params, signal })).data.data,
+        (await api.get<ApiResponse<ReportDetails>>(base(scope) + '/details', { params, signal, timeout: 30_000 })).data.data,
     exportDetails: async (scope: ReportScope, params: ReportQuery & DetailQuery) =>
         (await api.get<Blob>(base(scope) + '/export', { params, responseType: 'blob', timeout: 30_000 })).data,
 };

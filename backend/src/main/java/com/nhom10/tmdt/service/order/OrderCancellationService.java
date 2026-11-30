@@ -27,14 +27,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
-import java.util.EnumSet;
 
 @Service
 @RequiredArgsConstructor
 public class OrderCancellationService {
-    private static final EnumSet<OrderStatus> CANCELLABLE_STATUSES = EnumSet.of(
-            OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING);
-
     private final PaymentAttemptRepository attempts;
     private final PaymentEventRepository events;
     private final InventoryReservationService inventory;
@@ -54,19 +50,18 @@ public class OrderCancellationService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void updateStatus(Order order, OrderStatus status, CancelReason reason, String note, String actor) {
-        if (status == null || status == order.getStatus()) return;
-        boolean checkout = order.getCheckoutFingerprint() != null || order.getReservationExpiresAt() != null
-                || order.getPaidAttemptId() != null;
-        if (checkout && status == OrderStatus.CANCELLED) {
+        if (status == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn trạng thái đơn hàng");
+        if (status == order.getStatus()) return;
+        if (!OrderTransitions.next(order.getStatus()).contains(status)) {
+            throw conflict("Chỉ được chuyển sang bước kế tiếp; không thể bỏ qua hoặc quay lại bước đã xử lý");
+        }
+        if (status == OrderStatus.CANCELLED) {
             if (note != null && note.length() > 500) throw conflict("Ghi chú hủy đơn không quá 500 ký tự");
             cancelLocked(order, actor, new CancelOrderRequest(reason == null ? CancelReason.CUSTOMER_CHANGED_MIND : reason, note, null), false);
             return;
         }
-        if (checkout && (order.getStatus() == OrderStatus.PENDING_PAYMENT || order.getStockRestoredAt() != null
-                || order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.RETURNED
-                || order.getStatus() == OrderStatus.REFUNDED || order.getStatus() == OrderStatus.DELIVERED
-                || status == OrderStatus.PENDING_PAYMENT || status == OrderStatus.REFUNDED || status == OrderStatus.RETURNED
-                || (order.getPaymentMethod() == PaymentMethod.VNPAY && order.getPaymentStatus() != PaymentStatus.PAID))) {
+        if (order.getStockRestoredAt() != null
+                || (order.getPaymentMethod() == PaymentMethod.VNPAY && order.getPaymentStatus() != PaymentStatus.PAID)) {
             throw conflict("Trạng thái đơn hàng hoặc thanh toán không cho phép chuyển trạng thái này");
         }
         order.setStatus(status);
@@ -74,12 +69,11 @@ public class OrderCancellationService {
             order.setDeliveredAt(LocalDateTime.now(clock));
             if (order.getPaymentMethod() == PaymentMethod.COD) order.setPaymentStatus(PaymentStatus.PAID);
         }
-        if (status == OrderStatus.CANCELLED) order.setCancelReason(reason == null ? CancelReason.CUSTOMER_CHANGED_MIND : reason);
     }
 
     private void cancelLocked(Order order, String actor, CancelOrderRequest request, boolean customerRequest) {
         if (order.getStatus() == OrderStatus.CANCELLED) return;
-        if (!CANCELLABLE_STATUSES.contains(order.getStatus()) || order.getStockRestoredAt() != null) {
+        if (!OrderTransitions.next(order.getStatus()).contains(OrderStatus.CANCELLED) || order.getStockRestoredAt() != null) {
             throw conflict("Chỉ được hủy đơn hàng trước khi bàn giao cho đơn vị vận chuyển");
         }
         if (request.reason() == CancelReason.OTHER && (request.note() == null || request.note().isBlank())) {

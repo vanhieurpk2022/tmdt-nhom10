@@ -9,6 +9,7 @@ import {
     faArrowRightFromBracket,
     faBars,
     faHandHoldingDollar,
+    faIndustry,
 } from "@fortawesome/free-solid-svg-icons";
 import type { IconProp } from "@fortawesome/fontawesome-svg-core";
 import { Link, useNavigate } from "react-router";
@@ -133,6 +134,7 @@ function NavItem({ to, icon, label, isActive, badge, badgeTone = "dark", isColla
 
 function SidebarAdmin({
     isDashboard = false,
+    isWorkshopManagement = false,
     isCustomer = false,
     isOrder = false,
     isProduct = false,
@@ -287,6 +289,13 @@ function SidebarAdmin({
                     icon={faHouse}
                     label="Tổng quan vận hành"
                     isActive={isDashboard}
+                    isCollapsed={isCollapsed}
+                />
+                <NavItem
+                    to={ROUTES.ADMIN_WORKSHOP}
+                    icon={faIndustry}
+                    label="Quản lý Xưởng"
+                    isActive={isWorkshopManagement}
                     isCollapsed={isCollapsed}
                 />
                 <NavItem

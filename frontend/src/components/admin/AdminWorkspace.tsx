@@ -8,10 +8,11 @@ import { useAdminSidebar } from "../../api/AdminSidebarContext";
 import { ROUTES } from "../../routes/routes";
 import "../../css/pages/admin/workspace.css";
 
-type AdminSection = "dashboard" | "customer" | "order" | "product" | "settlement" | "refund";
+type AdminSection = "dashboard" | "factory" | "customer" | "order" | "product" | "settlement" | "refund";
 const sectionProps = {
     dashboard: { isDashboard: true }, customer: { isCustomer: true }, order: { isOrder: true },
     product: { isProduct: true }, settlement: { isSettlement: true }, refund: { isRefund: true },
+    factory: { isWorkshopManagement: true },
 };
 
 export default function AdminWorkspace({ active, children }: { active: AdminSection; children: ReactNode }) {

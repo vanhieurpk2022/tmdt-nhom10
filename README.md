@@ -65,7 +65,17 @@ Chatbot đọc `/products/chatbot-catalog` từ BE cho mỗi câu hỏi. Giá, d
 - Chatbot: `python -B -m unittest -v test_chatbot test_conversation test_streaming test_vector_cache` tại `chatbot`; không tải model hoặc tạo chỉ mục để chạy các kiểm thử này. Kiểm thử model dùng phản hồi giả lập để kiểm tra luồng và ràng buộc. Thử model đã cài với catalog thật: `python -B evaluate_chatbot.py --mode consult --model qwen2.5:3b` (không tải thêm model, không ghi đơn hàng).
 - Giao thức streaming và hiển thị chatbot: `node --test test/chatbotStream.test.mjs test/chatPresentation.test.mjs` tại `frontend` (Node 24 hỗ trợ đọc TypeScript trực tiếp).
 
-Mỗi đơn thanh toán chứa sản phẩm của một xưởng. Giá phối hương gồm nguyên liệu xuất kho theo chai, phí chai đựng và phí phối của xưởng (hoặc phí mặc định cấu hình ở BE). Trang đối soát ghi nhận biên nhận chuyển tiền đã thực hiện, không tự chuyển tiền qua ngân hàng.
+### Đặt hàng nhiều xưởng
+
+Một lần đặt giỏ hàng nhiều xưởng tạo một nhóm đặt hàng và một đơn riêng cho mỗi xưởng. Mỗi đơn có tiền hàng, giảm giá và phí vận chuyển riêng; xưởng chỉ được xem, duyệt và hủy đơn của mình. COD thanh toán khi nhận từng đơn; VNPay thanh toán chung, phân bổ tiền và hoàn tiền theo từng đơn con.
+
+Tiến độ xử lý: chờ xác nhận → đã xác nhận → chuẩn bị hàng → bàn giao vận chuyển → đang giao → đã giao. Backend và form quản lý chỉ cho chuyển tiếp từng bước; VNPay phải được xác nhận đã thanh toán trước khi xưởng duyệt. Chỉ được hủy trước khi bàn giao vận chuyển; việc trả hàng/hoàn tiền dùng luồng riêng.
+
+Migration V16 tự tách đơn COD cũ đang chờ có nhiều xưởng nếu chưa có thanh toán, hoàn tiền hoặc khiếu nại. Giữ mã đơn gốc cho một xưởng, chuyển dòng hàng và phiếu xuất kho sang các đơn tương ứng; chia phí vận chuyển/giảm giá theo tỷ trọng, giữ nguyên tổng tiền và tồn kho. Các đơn đã giao, đã thanh toán hoặc đã hủy giữ nguyên lịch sử.
+
+Kiểm thử tích hợp `FactoryOrderWorkflowIntegrationTest` chỉ chạy khi `OILIA_TEST_DATABASE_URL` trỏ đến database thử riêng dạng `jdbc:mysql://localhost:3306/oilia_multi_<10 ký tự hex>`. Bộ kiểm tra bao gồm phân quyền xưởng, chuyển trạng thái, thanh toán/hoàn tiền từng đơn, migration và chống tách trùng.
+
+Giá phối hương gồm nguyên liệu xuất kho theo ml, phí chai đựng và phí phối của xưởng (hoặc phí mặc định cấu hình ở BE). Trang đối soát ghi nhận biên nhận chuyển tiền đã thực hiện, không tự chuyển tiền qua ngân hàng.
 
 Công thức phối hương cũ chưa lưu dung tích nguyên liệu xuất kho cần được mở phối lại để nhận báo giá mới trước khi đặt hàng.
 
@@ -79,7 +89,17 @@ Qua tab **Driver properties**:
 
 Điều chỉnh: `allowPublicKeyRetrieval` → `True`
 
+## Quản lý xưởng bên admin
+
+- Trang `/admin-workshop` nằm trong menu **Quản lý Xưởng**, dùng API `/admin/factories` có phân quyền ADMIN. Danh sách, tìm kiếm, bộ lọc trạng thái, phân trang và số sản phẩm/đơn hàng đều đọc DB thật.
+- Hồ sơ có thông tin liên hệ, tài liệu pháp lý, ngân hàng thụ hưởng và lịch sử thay đổi. Admin sửa thông tin xưởng; tài khoản thụ hưởng vẫn do chủ xưởng cập nhật qua luồng giải ngân hiện có.
+- Duyệt hồ sơ chỉ cấp quyền FACTORY/OWNER cho đúng người đăng ký; từ chối không cấp quyền. Nút duyệt ở tổng quan dùng chung service này. Trạng thái có kiểm tra bước chuyển, lý do, khóa dòng và phát hiện dữ liệu đã thay đổi để tránh ghi đè.
+- Tạm ngừng/bảo trì/đình chỉ/đóng cửa ngăn nhận đơn mới nhưng giữ quyền xử lý đơn cũ và đối soát. Không xóa xưởng hay lịch sử giao dịch. Migration V17 thêm bảng lịch sử trạng thái, tự chạy khi khởi động backend.
+- `AdminFactoryServiceTest` kiểm tra nghiệp vụ; `AdminFactoryManagementIntegrationTest` kiểm tra API, phân quyền, truy vấn và đơn hàng trên database thử có mẫu tên `oilia_multi_<10 ký tự hex>` qua `OILIA_TEST_DATABASE_URL`.
+
 ## Báo cáo doanh thu admin và xưởng
+
+Bộ đọc báo cáo lấy tối đa 500 đơn mỗi lượt theo mã đơn và xử lý xong từng lô trước khi đọc tiếp. Cách này giữ đúng phân bổ tiền/hoàn tiền của từng đơn, tránh nạp đồng thời toàn bộ dòng JDBC và đồ thị đơn hàng khi nhiều biểu đồ tải cùng lúc. Lúc mở trang tổng quan không phát thêm yêu cầu làm mới biểu đồ thừa; API báo cáo có thời gian chờ riêng cho dữ liệu lớn.
 
 - Hai dashboard dùng cùng nguồn `/admin/dashboard/report` và `/manager/dashboard/report`. Xưởng được xác định từ tài khoản đăng nhập; tham số `factoryId` không đổi được phạm vi của xưởng.
 - Một kỳ xem áp dụng cho KPI, biểu đồ cột, biểu đồ tròn và bảng chi tiết. Kỳ trước có cùng số ngày; tự động chia giờ/ngày/tháng/năm hoặc chọn thủ công tuần, quý. Múi giờ báo cáo là `Asia/Ho_Chi_Minh`.
@@ -112,3 +132,19 @@ python -B backend/scripts/seed_dashboard_demo.py --profile large --verify
 - Bộ chuẩn dùng 48 khách và 32 công thức; bộ lớn thêm 600 khách và 128 công thức. Khách demo dùng email `@example.invalid`, không có mật khẩu và bị vô hiệu hóa đăng nhập. Công thức demo được lưu đúng thành phần/ml cùng xưởng, ở trạng thái không mở bán. Giữ nguyên sản phẩm, giá, kho bán lẻ, kho ml và tài khoản ngân hàng hiện có.
 - Đơn có ghi chú demo; các biên nhận ghi rõ không chuyển tiền. Thanh toán mô phỏng dùng provider/merchant `DEMO`, trạng thái đóng, không vào hàng đợi VNPay. Không gửi email, không giữ/trừ kho và không gọi ngân hàng/cổng thanh toán.
 - Dashboard đọc trực tiếp dữ liệu này, nên chỉ dùng trên DB đồ án/demo. Sau khi seed, tải lại trang admin/xưởng; chọn 7/30/90 ngày, năm hoặc tất cả để xem các mức phân bố.
+
+### Dữ liệu demo cho gợi ý mua kèm
+
+```powershell
+# Xem trước độ phủ các sản phẩm với ngưỡng Apriori hiện tại
+python -B backend/scripts/seed_bought_together_demo.py
+# Thêm lịch sử các bộ mùi mua sỉ/trải nghiệm vào DB local
+python -B backend/scripts/seed_bought_together_demo.py --apply
+# Kiểm tra dữ liệu và liệt kê ví dụ các sản phẩm đã có gợi ý
+python -B backend/scripts/seed_bought_together_demo.py --verify
+```
+
+- Bộ `DASH-DEMO-BOUGHT-V1` bổ sung đơn demo đã giao/đã thanh toán, cùng xưởng và có nhiều sản phẩm được mua chung lặp lại. Có thay đổi số lượng, biến thể, giảm giá và một số sản phẩm được bỏ khỏi bộ để các giỏ không hoàn toàn giống nhau. Các bộ này minh họa hành vi mua sỉ; không phải kết luận về nhu cầu khách hàng thực tế.
+- Script tính cả lịch sử hiện có và số giỏ sắp thêm để các luật vẫn đạt support tối thiểu 2%, confidence 20% và lift > 1. Không sửa thuật toán hay dùng danh sách sản phẩm dự phòng. Mỗi sản phẩm được chọn cần có ít nhất 4 kết quả hợp lệ sau seed; sản phẩm ẩn, phối riêng, chưa cấu hình hoặc hết hàng không được chọn.
+- Số đơn phụ thuộc dữ liệu đang có. Với DB demo hiện tại, bộ này thêm 21.540 đơn cho 20 bộ mùi, giúp 267 sản phẩm của 8 xưởng có gợi ý. Chạy lại không thêm trùng. Giao dịch ghi DB, kiểm tra tiền/ngày/xưởng, khách demo, kho và biên nhận mô phỏng áp dụng cùng quy tắc của script dashboard phía trên.
+- Nên chạy bộ dashboard trước rồi mới chạy bộ mua kèm. Khi tăng nhiều đơn ngẫu nhiên sau đó, mẫu số support cũng tăng, nên cần kiểm tra lại bằng `--verify`.

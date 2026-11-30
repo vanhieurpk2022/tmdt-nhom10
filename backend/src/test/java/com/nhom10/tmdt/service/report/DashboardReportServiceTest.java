@@ -28,9 +28,20 @@ class DashboardReportServiceTest {
                 .status(OrderStatus.DELIVERED).paymentMethod(PaymentMethod.VNPAY).paymentStatus(PaymentStatus.PAID)
                 .platformFeeRate(.08).discountAmount(0d).totalPrice(330000d).shippingFee(30000d)
                 .orderItems(List.of(OrderItem.builder().id(1L).product(product).quantity(3).unitPrice(100000).build())).build();
-        when(orders.findReportLines(any(),any())).thenAnswer(call -> ReportOrderLine.fromOrder(order));
+        source(List.of(order));
         when(refunds.findReportRefunds(any(),any())).thenReturn(List.of());when(factories.findAll()).thenReturn(List.of(factory));
         when(payments.findAll()).thenReturn(List.of());when(payments.findByFactoryIdOrderByIdDesc(1L)).thenReturn(List.of());
+    }
+    private void source(List<Order> source) {
+        when(orders.findReportOrderIds(any(),any(),anyLong(),any())).thenAnswer(call -> {
+            long after=call.getArgument(2);
+            return source.stream().map(Order::getId).filter(id -> id>after).sorted().limit(500).toList();
+        });
+        when(orders.findReportLines(anyList())).thenAnswer(call -> {
+            List<Long> ids=call.getArgument(0);
+            assertTrue(ids.size()<=500);
+            return source.stream().filter(order -> ids.contains(order.getId())).flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList();
+        });
     }
     @Test void recognizesDeliveryInItsOwnPeriodNotOrderCreationAndFillsEmptyDays() {
         var report=service.report(null,from,to,null,"AUTO");
@@ -61,13 +72,13 @@ class DashboardReportServiceTest {
         var details=service.details(1L,from,to,null,"AUTO","revenue",null,null,null,0,20);
         assertEquals(300000,report.current().getRevenue());assertEquals(report.current().getRevenue(),details.totals().getRevenue());
         assertTrue(details.content().stream().allMatch(e->e.factoryId()==1L));
-        verify(orders,atLeastOnce()).findReportLines(eq(1L),any());
+        verify(orders,atLeastOnce()).findReportOrderIds(eq(1L),any(),anyLong(),any());
         verify(refunds,atLeastOnce()).findReportRefunds(eq(1L),any());
     }
     @Test void percentageUsesSameUnitAndNoDataHasNoInventedSlices() {
         order.setCreatedAt(from.atTime(9,0));
         var report=service.report(null,from,to,null,"AUTO");assertEquals(100,report.breakdowns().get("method").getFirst().percentage());
-        when(orders.findReportLines(any(),any())).thenReturn(List.of());
+        source(List.of());
         report=service.report(null,from,to,null,"AUTO");assertTrue(report.breakdowns().values().stream().allMatch(List::isEmpty));
     }
     @Test void groupingAndValidationAreSharedAcrossRoles() {
@@ -85,11 +96,28 @@ class DashboardReportServiceTest {
         for(long i=1;i<=121;i++) source.add(Order.builder().id(i).createdAt(order.getCreatedAt()).deliveredAt(order.getDeliveredAt())
                 .status(order.getStatus()).paymentStatus(order.getPaymentStatus()).paymentMethod(order.getPaymentMethod())
                 .platformFeeRate(.08).orderItems(order.getOrderItems()).build());
-        when(orders.findReportLines(any(),any())).thenAnswer(call -> source.stream().flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList());
+        source(source);
         var csv = service.export(null,from,to,null,"AUTO","revenue",null,null,null);
         assertTrue(csv.startsWith("\uFEFF"));assertEquals(124,csv.lines().count());
         order.getOrderItems().getFirst().getProduct().setName("=SUM(1,1)\nquoted\"name");
         csv = service.export(null,from,to,null,"AUTO","revenue",null,null,null);
         assertTrue(csv.contains("\"'=SUM(1,1)\nquoted\"\"name\""));
+    }
+    @Test void batchesDoNotDropDuplicateOrSplitOrdersAndKeepRefundsInTheirPeriod() {
+        var source=new ArrayList<Order>();
+        for(long id=1;id<=1201;id++) source.add(Order.builder().id(id).createdAt(order.getCreatedAt()).deliveredAt(order.getDeliveredAt())
+            .status(order.getStatus()).paymentStatus(order.getPaymentStatus()).paymentMethod(order.getPaymentMethod())
+            .platformFeeRate(.08).totalPrice(order.getTotalPrice()).shippingFee(order.getShippingFee()).discountAmount(0d)
+            .orderItems(order.getOrderItems()).build());
+        source(source);
+        var refund=Refund.builder().id(1L).order(source.get(500)).status(RefundStatus.SUCCEEDED).amountVnd(330000L)
+            .processedAt(LocalDateTime.of(2025,2,3,0,0)).build();
+        when(refunds.findReportRefunds(any(),any())).thenReturn(List.of(ReportRefund.fromRefund(refund)));
+        var report=service.report(null,from,to,null,"AUTO");
+        assertEquals(1201,report.current().getCompletedOrders());
+        assertEquals(1200L*300000,report.current().getRevenue());
+        assertEquals(report.current().getRevenue(),report.buckets().stream().mapToLong(b->b.metrics().getRevenue()).sum());
+        verify(orders,atLeastOnce()).findReportOrderIds(isNull(),any(),eq(500L),any());
+        verify(orders,atLeastOnce()).findReportOrderIds(isNull(),any(),eq(1000L),any());
     }
 }

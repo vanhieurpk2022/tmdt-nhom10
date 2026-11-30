@@ -19,6 +19,7 @@ import { OrderStatus } from "../../../enums/OrderStatus";
 import type { AdminOrderListItem, AdminOrderDetail } from "../../../api/AdminOrderService";
 import { OrderStatusBadge } from "../../../utils/orderBadges";
 import CustomBadge from "../badge/CustomBadge";
+import { nextOrderStatuses } from "../../../utils/orderTransitions";
 
 interface Props {
     order: AdminOrderListItem | AdminOrderDetail | null;
@@ -119,14 +120,18 @@ export default function AdminUpdateOrderStatusModal({ order, show, onClose, onSa
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (order) {
-            setSelectedStatus(order.status || OrderStatus.PENDING);
+        if (order && show) {
+            setSelectedStatus(nextOrderStatuses(order)[0] ?? order.status);
             setNote("");
+            setCancelReason("CUSTOMER_CHANGED_MIND");
             setError(null);
         }
-    }, [order]);
+    }, [order, show]);
 
     if (!show || !order) return null;
+
+    const allowedStatuses = nextOrderStatuses(order);
+    const canSubmit = allowedStatuses.includes(selectedStatus);
 
     const customerName =
         ("customerName" in order && order.customerName) ||
@@ -137,6 +142,7 @@ export default function AdminUpdateOrderStatusModal({ order, show, onClose, onSa
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canSubmit || loading) return;
         setLoading(true);
         setError(null);
         try {
@@ -247,7 +253,8 @@ export default function AdminUpdateOrderStatusModal({ order, show, onClose, onSa
 
                             {/* Danh sách các trạng thái lựa chọn */}
                             <div className="d-flex flex-column gap-2 mb-3">
-                                {STATUS_OPTIONS.map((opt) => {
+                                {allowedStatuses.length === 0 && <p className="text-secondary small mb-0" role="status">Đơn hàng không còn bước xử lý tiếp theo.</p>}
+                                {STATUS_OPTIONS.filter(opt => allowedStatuses.includes(opt.value)).map((opt) => {
                                     const isSelected = selectedStatus === opt.value;
                                     const isCurrent = order.status === opt.value;
 
@@ -359,7 +366,7 @@ export default function AdminUpdateOrderStatusModal({ order, show, onClose, onSa
                             className={`btn btn-sm px-4 fw-semibold rounded-3 d-flex align-items-center gap-2 shadow-sm ${
                                 selectedStatus === OrderStatus.CANCELLED ? "btn-outline-danger" : "btn-danger"
                             }`}
-                            disabled={loading}
+                            disabled={loading || !canSubmit}
                         >
                             {loading ? (
                                 <>

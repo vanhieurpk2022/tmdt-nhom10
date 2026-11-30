@@ -18,19 +18,27 @@ import java.util.Optional;
 
 @RepositoryRestResource(exported = false)
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
+    /** Đọc theo khóa chính để mỗi lượt chỉ giữ một lô đơn trong bộ nhớ. */
+    @Query("""
+        SELECT o.id FROM Order o WHERE o.id > :afterId AND o.createdAt <= :until
+          AND (:factoryId IS NULL OR EXISTS (
+            SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId
+          )) ORDER BY o.id
+        """)
+    List<Long> findReportOrderIds(@Param("factoryId") Long factoryId, @Param("until") LocalDateTime until,
+                                 @Param("afterId") long afterId, Pageable pageable);
+
     @Query("""
             SELECT new com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine(
                 o.id,o.status,o.paymentStatus,o.paymentMethod,o.totalPrice,o.payableAmountVnd,o.shippingFee,
                 o.discountAmount,o.platformFeeRate,o.paidAttemptId,o.createdAt,o.deliveredAt,o.cancelReason,
                 i.id,i.quantity,i.unitPrice,p.id,p.name,p.productType,f.id,f.name,c.id,c.name)
             FROM Order o LEFT JOIN o.orderItems i LEFT JOIN i.product p LEFT JOIN p.factory f LEFT JOIN p.category c
-            WHERE o.createdAt <= :until AND (:factoryId IS NULL OR EXISTS (
-                SELECT own.id FROM OrderItem own WHERE own.order = o AND own.product.factory.id = :factoryId
-            ))
+            WHERE o.id IN :orderIds
             ORDER BY o.id,i.id
             """)
     List<com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine> findReportLines(
-            @Param("factoryId") Long factoryId, @Param("until") java.time.LocalDateTime until);
+            @Param("orderIds") List<Long> orderIds);
 
     /** Đối soát chỉ đọc đơn đã giao của xưởng, vẫn giữ đủ dòng để phân bổ giảm giá đơn cũ nhiều xưởng. */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"orderItems", "orderItems.product", "orderItems.product.factory"})

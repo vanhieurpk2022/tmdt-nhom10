@@ -40,6 +40,7 @@ import type {
     AdminOrderDetail,
 } from "../api/AdminOrderService";
 import AdminOrderDetailModal from "../components/admin/order/AdminOrderDetailModal";
+import { nextOrderStatuses } from "../utils/orderTransitions";
 import AdminUpdateOrderStatusModal from "../components/admin/order/AdminUpdateOrderStatusModal";
 import { useToastContext } from "../components/toasts/ToastContext";
 import { OrderStatusBadge } from "../utils/orderBadges";
@@ -336,6 +337,7 @@ export default function FactoryOrder() {
                                     className="btn btn-sm btn-outline-success"
                                     title="Cập nhật trạng thái"
                                     aria-label={`Cập nhật đơn #${order.id}`}
+                                    disabled={nextOrderStatuses(order).length === 0}
                                     onClick={() => handleOpenUpdate(order)}
                                 >
                                     <FontAwesomeIcon icon={faPenToSquare} />
@@ -345,10 +347,7 @@ export default function FactoryOrder() {
                                     className="btn btn-sm btn-outline-danger"
                                     title="Hủy đơn hàng"
                                     aria-label={`Hủy đơn #${order.id}`}
-                                    disabled={
-                                        order.status === OrderStatus.DELIVERED ||
-                                        order.status === OrderStatus.CANCELLED
-                                    }
+                                    disabled={!nextOrderStatuses(order).includes(OrderStatus.CANCELLED)}
                                     onClick={() => handleCancelOrder(order)}
                                 >
                                     <FontAwesomeIcon icon={faTrash} />

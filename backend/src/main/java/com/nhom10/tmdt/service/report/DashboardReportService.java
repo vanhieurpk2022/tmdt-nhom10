@@ -9,6 +9,8 @@ import com.nhom10.tmdt.repo.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import java.time.*;
@@ -16,7 +18,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-@Service @RequiredArgsConstructor @Transactional(readOnly = true)
+@Service @RequiredArgsConstructor @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DashboardReportService {
     private final OrderRepository orders;
     private final RefundRepository refunds;
@@ -113,23 +115,46 @@ public class DashboardReportService {
         if ((from==null)!=(to==null)) throw bad("Chọn đủ ngày bắt đầu và kết thúc");
         if (from != null) ReportRange.of(from, to, groupBy, today);
         if (to==null) to=today;
-        var byOrder=ReportOrderLine.toOrders(orders.findReportLines(factoryId,to.atTime(LocalTime.MAX)));
-        var source=new ArrayList<>(byOrder.values());
+        // Không nạp hàng trăm nghìn dòng JDBC và toàn bộ đồ thị đơn hàng cùng lúc.
+        // Các khoản hoàn ít hơn nhiều; gắn vào đúng đơn khi xử lý từng lô.
+        var refundMap=refunds.findReportRefunds(factoryId,to.atTime(LocalTime.MAX)).stream()
+                .collect(Collectors.groupingBy(com.nhom10.tmdt.dto.admin.dashboard.ReportRefund::orderId));
+        List<Entry> events=new ArrayList<>(); int missingDates=0; boolean missingFee=false;
+        LocalDate firstDate=null;
+        long afterId=0;
+        while (true) {
+            var ids=orders.findReportOrderIds(factoryId,to.atTime(LocalTime.MAX),afterId,PageRequest.of(0,500));
+            if (ids.isEmpty()) break;
+            var batch=ReportOrderLine.toOrders(orders.findReportLines(ids));
+            for (Order order:batch.values()) {
+                if (order.getCreatedAt()!=null && (firstDate==null || order.getCreatedAt().toLocalDate().isBefore(firstDate))) firstDate=order.getCreatedAt().toLocalDate();
+                missingFee|=order.getPlatformFeeRate()==null;
+                var orderRefunds=refundMap.getOrDefault(order.getId(),List.of()).stream().map(row -> row.toRefund(order)).toList();
+                missingDates+=addOrderEvents(events,order,orderRefunds,factoryId);
+            }
+            afterId=ids.getLast();
+        }
         if (from==null) from=switch(period==null?"30days":period) {
-            case "all" -> source.stream().map(Order::getCreatedAt).filter(Objects::nonNull).map(LocalDateTime::toLocalDate).min(LocalDate::compareTo).orElse(today.minusDays(6));
+            case "all" -> firstDate==null?today.minusDays(6):firstDate;
             case "today" -> today; case "7days" -> today.minusDays(6); case "30days" -> today.minusDays(29);
             case "90days" -> today.minusDays(89); case "6months" -> today.minusMonths(6).plusDays(1);
             case "1year", "year" -> today.minusYears(1).plusDays(1); default -> throw bad("Khoảng thời gian không hợp lệ");
         };
         ReportRange range=ReportRange.of(from,to,groupBy,today);
-        var refundMap=refunds.findReportRefunds(factoryId,to.atTime(LocalTime.MAX)).stream().filter(r -> byOrder.containsKey(r.orderId()))
-                .map(r -> r.toRefund(byOrder.get(r.orderId())))
-                .collect(Collectors.groupingBy(r -> r.getOrder().getId()));
-        List<Entry> events=new ArrayList<>(); int missingDates=0;
-        for (Order order:source) {
+        var paid=factoryId==null?payments.findAll():payments.findByFactoryIdOrderByIdDesc(factoryId);
+        for(var payment:paid) if(payment.getDisbursedAt()!=null && payment.getFactory()!=null) events.add(new Entry("PAYOUT-"+payment.getId(),null,"GN-"+payment.getId(),
+                payment.getDisbursedAt(),"PAYOUT","RECORDED","BANK",payment.getFactory().getId(),payment.getFactory().getName(),null,"Biên nhận giải ngân","","","","",0,0,0,0,0,0,0,payment.getAmount(),0));
+        var warnings=new ArrayList<String>();
+        if(missingDates>0) warnings.add(missingDates+" đơn/bản ghi cũ thiếu ngày hoàn tất hoặc ngày xử lý; đơn hoàn tất thiếu ngày dùng ngày đặt làm mốc tạm.");
+        if(missingFee) warnings.add("Đơn cũ chưa có mức phí lưu riêng đang dùng mức phí lịch sử 8%.");
+        return new Data(range,events,factoryId==null?factories.findAll().stream().map(f -> new Option(f.getId(),f.getName())).toList():List.of(),warnings);
+    }
+
+    private int addOrderEvents(List<Entry> events,Order order,List<Refund> orderRefunds,Long factoryId) {
+            int missingDates=0;
             var allLines=RevenueAccounting.lines(order,null);
             var lines=allLines.stream().filter(l -> factoryId==null || factoryId.equals(l.factoryId())).toList();
-            if (lines.isEmpty()) continue;
+            if (lines.isEmpty()) return 0;
             var first=lines.getFirst(); String method=order.getPaymentMethod()==null?"OTHER":order.getPaymentMethod().name();
             String status=order.getStatus()==null?"UNKNOWN":order.getStatus().name();
             if (order.getCreatedAt()!=null) events.add(entry(order,first,order.getCreatedAt(),"ORDER",status,method,0,0,0,0,0,0,0));
@@ -139,20 +164,13 @@ public class DashboardReportService {
                 else time=utcToBusiness(time);
                 if (time!=null) for(var line:lines) events.add(entry(order,line,time,"REVENUE",status,method,line.goods(),0,line.fee(),line.discount(),line.item().getQuantity(),0,0));
             }
-            for(var refund:RevenueAccounting.refunds(order,refundMap.getOrDefault(order.getId(),List.of()),null)) {
+            for(var refund:RevenueAccounting.refunds(order,orderRefunds,null)) {
                 if (factoryId!=null&&!factoryId.equals(refund.line().factoryId())) continue;
                 var time=refund.refund().getProcessedAt()==null?refund.refund().getCreatedAt():refund.refund().getProcessedAt();
                 if(time==null) { missingDates++; continue; }
                 events.add(entry(order,refund.line(),utcToBusiness(time),"REFUND",status,method,0,refund.goods(),-refund.fee(),0,0,0,refund.cash()));
             }
-        }
-        var paid=factoryId==null?payments.findAll():payments.findByFactoryIdOrderByIdDesc(factoryId);
-        for(var payment:paid) if(payment.getDisbursedAt()!=null && payment.getFactory()!=null) events.add(new Entry("PAYOUT-"+payment.getId(),null,"GN-"+payment.getId(),
-                payment.getDisbursedAt(),"PAYOUT","RECORDED","BANK",payment.getFactory().getId(),payment.getFactory().getName(),null,"Biên nhận giải ngân","","","","",0,0,0,0,0,0,0,payment.getAmount(),0));
-        var warnings=new ArrayList<String>();
-        if(missingDates>0) warnings.add(missingDates+" đơn/bản ghi cũ thiếu ngày hoàn tất hoặc ngày xử lý; đơn hoàn tất thiếu ngày dùng ngày đặt làm mốc tạm.");
-        if(source.stream().anyMatch(o -> o.getPlatformFeeRate()==null)) warnings.add("Đơn cũ chưa có mức phí lưu riêng đang dùng mức phí lịch sử 8%.");
-        return new Data(range,events,factoryId==null?factories.findAll().stream().map(f -> new Option(f.getId(),f.getName())).toList():List.of(),warnings);
+            return missingDates;
     }
     private Entry entry(Order order, RevenueAccounting.Line line, LocalDateTime time, String event,String status,String method,
             long gross,long refunded,long fee,long discount,long quantity,long paid,long cash) {

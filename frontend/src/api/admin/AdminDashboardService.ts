@@ -85,7 +85,7 @@ export const AdminDashboardService = {
      * Lấy các chỉ số KPI tóm tắt đầu trang tổng quan
      */
     getOverview: async (): Promise<AdminDashboardOverview> => {
-        const res = await api.get<ApiResponse<AdminDashboardOverview>>("/admin/dashboard/overview");
+        const res = await api.get<ApiResponse<AdminDashboardOverview>>("/admin/dashboard/overview", { timeout: 30_000 });
         return res.data.data;
     },
 

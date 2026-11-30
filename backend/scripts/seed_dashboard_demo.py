@@ -32,6 +32,7 @@ class SeedProfile:
     recipes_per_factory: int
     random_seed: int
     large: bool = False
+    customer_label: str = ""
 
 
 PROFILES = {
@@ -95,6 +96,8 @@ def customer_email(index, profile):
 
 
 def customer_name(index, profile):
+    if profile.customer_label:
+        return f"{profile.customer_label} {index:03d}"
     return f"Khách demo lớn {index:03d}" if profile.large else f"Khách demo {index:02d}"
 
 
@@ -290,7 +293,7 @@ def validate_plan(orders, payouts, cutoff):
             assert 0 < paid <= net
 
 
-def build_sql(factories, recipes, orders, payouts, profile=DEFAULT_PROFILE):
+def build_sql(factories, recipes, orders, payouts, profile=DEFAULT_PROFILE, include_factory_id=False):
     prefix = profile.prefix
     start = datetime(orders[0]["created"].year, 1, 1)
     sql = [
@@ -338,7 +341,7 @@ def build_sql(factories, recipes, orders, payouts, profile=DEFAULT_PROFILE):
         sql.append(insert("orders", checkout_key=order["key"], user_id=Ref(f"@demo_user_{order['customer']}"),
                           recipient_name=customer_name(order['customer'], profile), phone_number=f"000000{order['customer']:04d}",
                           shipping_address="ĐỊA CHỈ DEMO · Dữ liệu mô phỏng đồ án, không giao hàng",
-                          note=f"{prefix} · Đơn mô phỏng báo cáo; không giữ/trừ tồn kho.",
+                          note=order.get("note", f"{prefix} · Đơn mô phỏng báo cáo; không giữ/trừ tồn kho."),
                           status=order["status"], payment_method=order["method"], payment_status=order["payment"],
                           subtotal_price=order["subtotal"], discount_amount=order["discount"], shipping_fee=order["shipping"],
                           total_price=order["total"], payable_amount_vnd=order["total"], platform_fee_rate=FEE_RATE,
@@ -346,7 +349,8 @@ def build_sql(factories, recipes, orders, payouts, profile=DEFAULT_PROFILE):
                           expected_delivery_at=utc(order["expected"]), stock_held=0,
                           cancel_reason=order["cancel"], cancelled_at=cancelled,
                           cancelled_by="DASHBOARD_DEMO" if cancelled else None,
-                          cancellation_note="DEMO: hủy đơn mô phỏng" if cancelled else None))
+                          cancellation_note="DEMO: hủy đơn mô phỏng" if cancelled else None,
+                          **({"factory_id": order["factoryId"]} if include_factory_id else {})))
         sql.append("SET @demo_order=LAST_INSERT_ID();")
         for item, quantity in order["items"]:
             sql.append(insert("order_item", order_id=Ref("@demo_order"), product_id=item["productId"],

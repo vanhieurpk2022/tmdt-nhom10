@@ -39,7 +39,6 @@ function OperationsOverviewAdmin({
 
     const fetchDashboardData = useCallback(async () => {
         setLoadingOverview(true);
-        setReportRefresh(v => v + 1);
         setErrorMsg(null);
 
         try {
@@ -96,7 +95,7 @@ function OperationsOverviewAdmin({
                     </button>
                     <button
                         className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 rounded-pill px-3 shadow-sm bg-white"
-                        onClick={fetchDashboardData}
+                        onClick={() => { setReportRefresh(v => v + 1); void fetchDashboardData(); }}
                         disabled={loadingOverview}
                         title="Tải lại dữ liệu hệ thống mới nhất"
                     >

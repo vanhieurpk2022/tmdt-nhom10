@@ -23,6 +23,7 @@ import { cancelReasonLabels } from "../../../data/orderDetailsData";
 import { OrderStatusBadge, ProductTypeBadge } from "../../../utils/orderBadges";
 import CustomBadge from "../badge/CustomBadge";
 import { OrderStatus } from "../../../enums/OrderStatus";
+import { nextOrderStatuses } from "../../../utils/orderTransitions";
 
 interface Props {
     order: AdminOrderDetail | null;
@@ -131,6 +132,7 @@ export default function AdminOrderDetailModal({
 
     const currentStep = getStepState();
     const isCancelled = currentStep === -1;
+    const allowedStatuses = order ? nextOrderStatuses(order) : [];
 
     return (
         <AdminDialog onClose={onClose} titleId="admin-order-title" className="admin-order-dialog" busy={updatingQuickStatus}>
@@ -211,16 +213,11 @@ export default function AdminOrderDetailModal({
                             }}
                             value={selectedStatus}
                             onChange={(e) => setSelectedStatus(e.target.value as OrderStatus)}
-                            disabled={loading || updatingQuickStatus || !order || (!onQuickStatusChange && !onOpenStatusUpdate)}
+                            disabled={loading || updatingQuickStatus || !order || allowedStatuses.length === 0 || (!onQuickStatusChange && !onOpenStatusUpdate)}
                             title="Chọn trạng thái để cập nhật"
                         >
-                            <option value={OrderStatus.PENDING}>Chờ xác nhận</option>
-                            <option value={OrderStatus.CONFIRMED}>Đã xác nhận</option>
-                            <option value={OrderStatus.PROCESSING}>Đang gia công / Chiết rót</option>
-                            <option value={OrderStatus.SHIPPED}>Đã gửi hàng</option>
-                            <option value={OrderStatus.DELIVERING}>Đang giao hàng</option>
-                            <option value={OrderStatus.DELIVERED}>Đã giao thành công</option>
-                            <option value={OrderStatus.CANCELLED}>Hủy đơn hàng</option>
+                            {order && <option value={order.status}>{OrderStatusBadge[order.status]?.label ?? order.status}</option>}
+                            {allowedStatuses.map(status => <option key={status} value={status}>{OrderStatusBadge[status]?.label ?? status}</option>)}
                         </select>
 
                         {selectedStatus !== order?.status && (

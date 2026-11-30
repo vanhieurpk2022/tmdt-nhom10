@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class AdminDashboardChartTest {
@@ -31,8 +32,12 @@ class AdminDashboardChartTest {
     }
 
     private void source(Order... source) {
-        when(orders.findReportLines(isNull(), any())).thenAnswer(call ->
-                java.util.Arrays.stream(source).flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList());
+        when(orders.findReportOrderIds(isNull(),any(),anyLong(),any())).thenAnswer(call -> {
+            long after=call.getArgument(2);
+            return java.util.Arrays.stream(source).map(Order::getId).filter(id->id>after).sorted().limit(500).toList();
+        });
+        when(orders.findReportLines(anyList())).thenAnswer(call -> java.util.Arrays.stream(source)
+                .flatMap(order -> ReportOrderLine.fromOrder(order).stream()).toList());
     }
 
     @Test void oneDayHas24HoursIncludingMidnightAndLastHour() {
@@ -46,7 +51,7 @@ class AdminDashboardChartTest {
         assertEquals(200000, result.getItems().getLast().getRevenue());
         assertEquals(0, result.getItems().get(12).getOrderCount());
         assertEquals(300000, result.getTotalPeriodRevenue());
-        verify(orders).findReportLines(null, day.atTime(LocalTime.MAX));
+        verify(orders,atLeastOnce()).findReportOrderIds(isNull(),eq(day.atTime(LocalTime.MAX)),anyLong(),any());
     }
 
     @Test void multipleDaysHaveDailyColumnsAndNoMissingEmptyDays() {
