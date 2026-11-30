@@ -16,9 +16,9 @@ import static com.nhom10.tmdt.service.order.CheckoutIdentity.digest;
 public class PaymentOperationsService {
     private final PaymentEventRepository events;
     private final PaymentAttemptRepository attempts;
-    private final OrderRepository orders;
     private final VnPayPaymentService payments;
     private final Clock clock;
+    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
 
     @Transactional(readOnly = true)
     public List<PaymentEvent> reviews(int page) {
@@ -50,7 +50,7 @@ public class PaymentOperationsService {
     public String reconcile(Long attemptId, String responseCode, String transactionStatus, String transactionNo, String bankCode,
                             String payDate, String evidence, String actor) {
         PaymentAttempt found = attempts.findById(attemptId).orElseThrow(VnPayPaymentService::notFound);
-        Order order = orders.lockById(found.getOrderId()).orElseThrow(VnPayPaymentService::notFound);
+        Order order = orderLocks.lock(found.getOrderId());
         PaymentAttempt attempt = attempts.lockById(attemptId).orElseThrow(VnPayPaymentService::notFound);
         String result = payments.apply(new VnPayGateway.Callback(attempt.getTxnRef(), attempt.getMerchantCode(),
                 attempt.getAmountVnd(), responseCode, transactionStatus, transactionNo, bankCode, payDate));

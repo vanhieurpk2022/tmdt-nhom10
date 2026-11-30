@@ -9,14 +9,11 @@ import com.nhom10.tmdt.enums.PaymentStatus;
 import com.nhom10.tmdt.model.Order;
 import com.nhom10.tmdt.model.PaymentAttempt;
 import com.nhom10.tmdt.model.PaymentEvent;
-import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.PaymentAttemptRepository;
 import com.nhom10.tmdt.repo.PaymentEventRepository;
 import com.nhom10.tmdt.service.imp.OrderService;
 import com.nhom10.tmdt.service.payment.InventoryReservationService;
 import com.nhom10.tmdt.service.payment.RefundService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,19 +34,17 @@ public class OrderCancellationService {
     private static final EnumSet<OrderStatus> CANCELLABLE_STATUSES = EnumSet.of(
             OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING);
 
-    private final OrderRepository orders;
     private final PaymentAttemptRepository attempts;
     private final PaymentEventRepository events;
     private final InventoryReservationService inventory;
     private final OrderService orderService;
     private final RefundService refunds;
-    private final EntityManager entityManager;
     private final Clock clock;
+    private final OrderLocks orderLocks;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse cancel(String email, Long id, CancelOrderRequest request) {
-        Order order = orders.lockById(id).orElseThrow(OrderCancellationService::notFound);
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        Order order = orderLocks.lock(id);
         if (!email.equals(order.getUser().getEmail())) throw notFound();
         cancelLocked(order, email, request, true);
         return orderService.response(order);

@@ -13,6 +13,7 @@ public record CartItemResponse(
         String stockStatus,
         Double lineTotal,
         Long productMilId,
-        Integer mil
+        Integer mil,
+        Long factoryId
 ) {
 }

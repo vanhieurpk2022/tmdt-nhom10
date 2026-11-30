@@ -7,21 +7,21 @@ import com.nhom10.tmdt.enums.OrderStatus;
 import com.nhom10.tmdt.enums.PaymentMethod;
 import com.nhom10.tmdt.enums.PaymentStatus;
 import com.nhom10.tmdt.service.payment.InventoryReservationService;
-import com.nhom10.tmdt.service.payment.VndMoney;
-import com.nhom10.tmdt.service.payment.VnPayGateway;
 import com.nhom10.tmdt.model.Address;
 import com.nhom10.tmdt.model.CartItem;
 import com.nhom10.tmdt.model.Order;
 import com.nhom10.tmdt.model.OrderItem;
 import com.nhom10.tmdt.model.Product;
 import com.nhom10.tmdt.model.ProductImage;
-import com.nhom10.tmdt.repo.AddressRepository;
 import com.nhom10.tmdt.repo.CartItemRepository;
 import com.nhom10.tmdt.repo.OrderItemRepository;
 import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.order.CheckoutIdentity;
-import com.nhom10.tmdt.service.shipping.ShippingFeeService;
+import com.nhom10.tmdt.service.order.CheckoutPricing;
+import com.nhom10.tmdt.model.CheckoutGroup;
+import com.nhom10.tmdt.repo.CheckoutGroupRepository;
+import com.nhom10.tmdt.dto.order.CheckoutResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,14 +39,13 @@ import java.util.stream.Stream;
 public class OrderService {
 
     private final CartItemRepository cartItemRepository;
-    private final AddressRepository addressRepository;
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final ShippingFeeService shippingFeeService;
     private final PurchaseItemService purchaseItems;
     private final InventoryReservationService inventory;
     private final UserRepository userRepository;
-    private final com.nhom10.tmdt.service.order.VoucherService vouchers;
+    private final CheckoutPricing checkoutPricing;
+    private final CheckoutGroupRepository checkoutGroups;
 
     @org.springframework.beans.factory.annotation.Value("${settlement.fee-rate:0.08}")
     private double platformFeeRate = 0.08;
@@ -79,76 +78,53 @@ public class OrderService {
 
     private Order placeOrder(String email, CreateOrderRequest request, String checkoutKey,
                              String fingerprint, Instant holdUntil) {
-        Address address = addressRepository.findByIdAndUserEmail(request.addressId(), email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy địa chỉ giao hàng"));
-
-        if (request.buyNow() != null && request.cartItemIds() != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ chọn một hình thức đặt hàng");
+        var prepared = checkoutPricing.reserve(email, request);
+        var quote = prepared.quote();
+        if (prepared.parts().size() > 1 && request.paymentMethod() == PaymentMethod.VNPAY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thanh toán VNPay nhiều xưởng chưa được hỗ trợ");
         }
-        List<CartItem> selectedCartItems = request.buyNow() != null
-                ? List.of(purchaseItems.resolve(request.buyNow()))
-                : purchaseItems.selectCartItems(email, request.cartItemIds());
-
-        // Mỗi đơn do một xưởng thực hiện; không để một xưởng đổi trạng thái hàng của xưởng khác.
-        long factoryCount = selectedCartItems.stream().map(item -> item.getProduct().getFactory() == null
-                ? null : item.getProduct().getFactory().getId()).distinct().count();
-        if (factoryCount != 1 || selectedCartItems.stream().anyMatch(item -> item.getProduct().getFactory() == null)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng đặt sản phẩm của từng xưởng trong một đơn riêng");
+        CheckoutGroup group = prepared.parts().size() > 1 ? checkoutGroups.saveAndFlush(CheckoutGroup.builder()
+            .user(prepared.address().getUser()).checkoutKey(checkoutKey).checkoutFingerprint(fingerprint)
+            .paymentMethod(request.paymentMethod()).subtotalVnd(quote.subtotalPrice()).shippingVnd(quote.shippingFee())
+            .discountVnd(quote.discountAmount()).totalVnd(quote.totalPrice()).appliedVoucher(prepared.voucher()).build()) : null;
+        List<Order> created = new java.util.ArrayList<>();
+        for (var part : prepared.parts()) {
+            var allocations = inventory.reserve(part.items());
+            Order order = Order.builder().checkoutGroup(group).factory(part.factory()).platformFeeRate(platformFeeRate)
+                .user(prepared.address().getUser()).status(holdUntil == null ? OrderStatus.PENDING : OrderStatus.PENDING_PAYMENT)
+                .paymentStatus(PaymentStatus.PENDING).payableAmountVnd(part.total()).stockHeld(holdUntil != null)
+                .reservationExpiresAt(holdUntil).checkoutKey(created.isEmpty() ? checkoutKey : null)
+                .checkoutFingerprint(fingerprint).subtotalPrice((double) part.subtotal()).discountAmount((double) part.discount())
+                .appliedVoucher(part.voucher()).shippingFee((double) part.shippingFee()).totalPrice((double) part.total())
+                .paymentMethod(request.paymentMethod()).recipientName(prepared.address().getRecipentName())
+                .phoneNumber(prepared.address().getPhoneNumber()).shippingAddress(formatShippingAddress(prepared.address()))
+                .note(normalizeNote(request.note())).build();
+            allocations.variants().forEach(allocation -> allocation.setOrder(order));
+            allocations.mixing().forEach(allocation -> allocation.setOrder(order));
+            order.setInventoryAllocations(allocations.variants());
+            order.setMixingInventoryAllocations(allocations.mixing());
+            Order saved = orderRepository.saveAndFlush(order);
+            saved.setOrderItems(orderItemRepository.saveAllAndFlush(part.items().stream()
+                .map(item -> toOrderItem(saved, item)).toList()));
+            created.add(saved);
         }
-        var allocations = inventory.reserve(selectedCartItems);
-        long subtotal = 0;
-        for (CartItem item : selectedCartItems) {
-            subtotal = Math.addExact(subtotal, Math.multiplyExact(VndMoney.exact(purchaseItems.price(item)), item.getQuantity()));
-        }
-        long shippingFee = VndMoney.exact((double) shippingFeeService.calculateFee(address, selectedCartItems, subtotal));
-        var discount = vouchers.reserve(request.voucherCode(), subtotal, selectedCartItems.getFirst().getProduct().getFactory().getId());
-        long total = Math.addExact(subtotal - discount.amount(), shippingFee);
-        if (total <= 0 || total > VnPayGateway.MAX_AMOUNT_VND) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số tiền đơn hàng vượt giới hạn thanh toán");
-        }
-
-        Order order = Order.builder()
-                .platformFeeRate(platformFeeRate)
-                .user(address.getUser())
-                .status(holdUntil == null ? OrderStatus.PENDING : OrderStatus.PENDING_PAYMENT)
-                .paymentStatus(PaymentStatus.PENDING)
-                .payableAmountVnd(total)
-                .stockHeld(holdUntil != null)
-                .reservationExpiresAt(holdUntil)
-                .checkoutKey(checkoutKey)
-                .checkoutFingerprint(fingerprint)
-                .subtotalPrice((double) subtotal)
-                .discountAmount((double) discount.amount())
-                .appliedVoucher(discount.voucher())
-                .shippingFee((double) shippingFee)
-                .totalPrice((double) total)
-                .paymentMethod(request.paymentMethod())
-                .recipientName(address.getRecipentName())
-                .phoneNumber(address.getPhoneNumber())
-                .shippingAddress(formatShippingAddress(address))
-                .note(normalizeNote(request.note()))
-                .build();
-
-        allocations.variants().forEach(allocation -> allocation.setOrder(order));
-        allocations.mixing().forEach(allocation -> allocation.setOrder(order));
-        order.setInventoryAllocations(allocations.variants());
-        order.setMixingInventoryAllocations(allocations.mixing());
-        Order savedOrder = orderRepository.saveAndFlush(order);
-        List<OrderItem> savedItems = orderItemRepository.saveAllAndFlush(selectedCartItems.stream()
-                .map(item -> toOrderItem(savedOrder, item))
-                .toList());
-        savedOrder.setOrderItems(savedItems);
-
-        if (request.buyNow() == null) cartItemRepository.deleteAll(selectedCartItems);
-
-        return savedOrder;
+        if (request.buyNow() == null) cartItemRepository.deleteAll(prepared.parts().stream().flatMap(part -> part.items().stream()).toList());
+        return created.getFirst();
     }
-
     @Transactional(readOnly = true)
     public OrderResponse getOrder(String email, Long id) {
         Order order = orderRepository.findByIdAndUserEmail(id, email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng"));
         return response(order);
+    }
+
+    @Transactional(readOnly = true)
+    public CheckoutResponse getCheckout(String email, Long id) {
+        CheckoutGroup group = checkoutGroups.findByIdAndUserEmail(id, email).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy lượt đặt hàng"));
+        return new CheckoutResponse(group.getId(), group.getSubtotalVnd(), group.getShippingVnd(),
+            group.getDiscountVnd(), group.getTotalVnd(), group.getPaymentMethod(), group.getCreatedAt(),
+            orderRepository.findByCheckoutGroupIdOrderByIdAsc(id).stream().map(this::response).toList());
     }
 
     @Transactional(readOnly = true)
@@ -189,7 +165,11 @@ public class OrderService {
                 order.getPaymentStatus(),
                 order.getCancelReason(),
                 order.getCancelledAt(),
-                order.getCancellationNote()
+                order.getCancellationNote(),
+                order.getCheckoutGroup() == null ? null : order.getCheckoutGroup().getId(),
+                order.getFactory() == null ? null : order.getFactory().getId(),
+                order.getFactory() == null ? null : order.getFactory().getName(),
+                valueOrZero(order.getDiscountAmount())
         );
     }
 

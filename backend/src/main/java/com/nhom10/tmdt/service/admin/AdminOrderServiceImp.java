@@ -39,7 +39,7 @@ public class AdminOrderServiceImp implements AdminOrderService {
     private final FactoryRepository factoryRepository;
     private final RefundRepository refundRepository;
     private final OrderCancellationService cancellations;
-    private final EntityManager entityManager;
+    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
 
     @Override
     @Transactional(readOnly = true)
@@ -182,10 +182,7 @@ public class AdminOrderServiceImp implements AdminOrderService {
     }
 
     private Order lockedOrder(Long id) {
-        Order order = orderRepository.lockById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: " + id));
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
-        return order;
+        return orderLocks.lock(id);
     }
 
     private AdminOrderListItemResponse mapToListItem(Order order) {

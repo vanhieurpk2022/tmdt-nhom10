@@ -38,11 +38,11 @@ import static com.nhom10.tmdt.service.payment.VnPayPaymentService.conflict;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class RefundService {
     private final RefundRepository refunds;
-    private final OrderRepository orders;
     private final PaymentAttemptRepository attempts;
     private final PaymentEventRepository events;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
 
     @Transactional(readOnly = true)
     public List<Summary> list(Long orderId, RefundStatus status, int page) {
@@ -167,8 +167,7 @@ public class RefundService {
 
     private Refund lock(Long id) {
         Refund found = refunds.findById(id).orElseThrow(VnPayPaymentService::notFound);
-        Order order = orders.lockById(found.getOrder().getId()).orElseThrow(VnPayPaymentService::notFound);
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        Order order = orderLocks.lock(found.getOrder().getId());
         Refund refund = refunds.lockById(id).orElseThrow(VnPayPaymentService::notFound);
         entityManager.refresh(refund, LockModeType.PESSIMISTIC_WRITE);
         return refund;

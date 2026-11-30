@@ -36,7 +36,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
     private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final UserRepository userRepository;
     private final OrderCancellationService cancellations;
-    private final EntityManager entityManager;
+    private final com.nhom10.tmdt.service.order.OrderLocks orderLocks;
 
     private Long resolveFactoryId(UserDetails userDetails) {
         if (userDetails != null && userDetails.getUsername() != null) {
@@ -177,9 +177,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
     public AdminOrderDetailResponse updateOrderStatus(UserDetails userDetails, Long id, UpdateOrderStatusRequest request) {
         Long factoryId = resolveFactoryId(userDetails);
 
-        Order order = orderRepository.lockById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: " + id));
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        Order order = orderLocks.lock(id);
 
         boolean belongsToFactory = order.getOrderItems() != null && order.getOrderItems().stream()
                 .anyMatch(it -> it.getProduct() != null && it.getProduct().getFactory() != null
