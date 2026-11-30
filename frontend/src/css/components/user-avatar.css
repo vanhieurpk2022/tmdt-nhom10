@@ -1,0 +1,21 @@
+.user-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border: 1px solid #f1d9df;
+    border-radius: 50%;
+    background: #fff1f4;
+    color: #be123c;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.user-avatar > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

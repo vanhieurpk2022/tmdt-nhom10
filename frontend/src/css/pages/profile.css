@@ -24,6 +24,25 @@
     font-size: 1.75rem;
 }
 
+.avatar-picker-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 152px;
+    margin-bottom: 12px;
+}
+
+.avatar-picker-preview > img {
+    display: block;
+    width: 128px;
+    height: 128px;
+    object-fit: cover;
+    border: 1px solid #e2e8f0;
+    border-radius: 50%;
+}
+
+.avatar-picker-filename { overflow-wrap: anywhere; }
+
 .profile-menu .hover-bg-light:hover {
     background-color: #f8f9fa;
     color: var(--bs-dark) !important;

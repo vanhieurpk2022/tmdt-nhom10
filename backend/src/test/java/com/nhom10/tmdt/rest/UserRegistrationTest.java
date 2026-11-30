@@ -57,7 +57,8 @@ class UserRegistrationTest {
     void setUp() {
         EmailServieImp email = new EmailServieImp(sender);
         ReflectionTestUtils.setField(email, "mailFrom", "noreply@example.invalid");
-        UserServiceImp service = new UserServiceImp(jwtService, users, encoder, roles, factories, email);
+        UserServiceImp service = new UserServiceImp(jwtService, users, encoder, roles, factories, email,
+                org.mockito.Mockito.mock(com.nhom10.tmdt.service.user.FacebookAvatarService.class));
         mvc = MockMvcBuilders.standaloneSetup(new UserController(service))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }

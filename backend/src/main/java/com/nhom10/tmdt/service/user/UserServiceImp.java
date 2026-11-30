@@ -40,6 +40,7 @@ public class UserServiceImp implements UserService {
     private final RoleRepository roleRepository;
     private final FactoryRepository factoryRepository;
     private final EmailSevice emailSevice;
+    private final FacebookAvatarService facebookAvatarService;
 
     @Value("${google.client-id}")
     private String googleClientId;
@@ -216,12 +217,13 @@ public class UserServiceImp implements UserService {
             userRepository.save(user);
         }
 
-        if (avatarUrl != null && (user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())) {
-            user.setAvatarUrl(avatarUrl);
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        String resolvedAvatar = facebookAvatarService.resolve(user.getId(), user.getAvatarUrl(), avatarUrl);
+        if (!Objects.equals(resolvedAvatar, user.getAvatarUrl())) {
+            user.setAvatarUrl(resolvedAvatar);
             userRepository.save(user);
         }
 
-        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
         String accessToken = jwtService.generateToken(

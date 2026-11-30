@@ -4,6 +4,7 @@ import { useAuth } from "../../api/AuthContext";
 import { authService } from "../../api/AuthService";
 import { ROUTES } from "../../routes/routes";
 import Breadcrumb from "./Breadcrumb";
+import UserAvatar from "../common/UserAvatar";
 import "../../css/pages/profile.css";
 
 interface AccountLayoutProps {
@@ -18,8 +19,6 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
 
     // Họ tên người dùng từ AuthContext
     const displayName = user?.fullName || "Người dùng";
-    // Chữ cái đại diện avatar
-    const initialLetter = (user?.fullName?.trim()?.charAt(0) || user?.email?.charAt(0) || "U").toUpperCase();
 
     // Xử lý đăng xuất tài khoản
     const handleLogout = async () => {
@@ -53,20 +52,7 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
                         <div className="bg-white rounded-4 shadow-sm p-4 sticky-lg-top" style={{ top: "2rem", zIndex: 10 }}>
                             {/* Thông tin hồ sơ ở Sidebar */}
                             <div className="d-flex align-items-center gap-3 mb-4">
-                                {user?.avatar ? (
-                                    <img
-                                        src={user.avatar}
-                                        alt={displayName}
-                                        referrerPolicy="no-referrer"
-                                        width={48}
-                                        height={48}
-                                        className="rounded-circle object-fit-cover flex-shrink-0"
-                                    />
-                                ) : (
-                                    <div className="profile-avatar-lg bg-primary bg-opacity-10 text-primary fw-bold rounded-circle d-flex align-items-center justify-content-center flex-shrink-0">
-                                        {initialLetter}
-                                    </div>
-                                )}
+                                <UserAvatar src={user?.avatar} name={displayName} size={48} />
                                 <div className="overflow-hidden">
                                     <div className="fw-bold text-dark text-truncate" title={displayName}>
                                         {displayName}

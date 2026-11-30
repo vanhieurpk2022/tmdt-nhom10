@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import AccountLayout from "../components/layout/AccountLayout";
 import { profileService, type UserProfile } from "../api/ProfileService";
 import { useAuth } from "../api/AuthContext";
+import UserAvatar from "../components/common/UserAvatar";
+import ChangeAvatarModal from "../components/account/ChangeAvatarModal";
 
 export default function ProfilePage() {
     const { user, setUser } = useAuth();
@@ -12,6 +14,7 @@ export default function ProfilePage() {
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [changingAvatar, setChangingAvatar] = useState(false);
     const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
     // Form inputs
@@ -24,7 +27,6 @@ export default function ProfilePage() {
     // Tải dữ liệu hồ sơ từ API khi mở trang
     useEffect(() => {
         let isMounted = true;
-        setLoading(true);
 
         profileService.getProfile()
             .then((data) => {
@@ -35,6 +37,7 @@ export default function ProfilePage() {
                 setBirthday(data.birthday || "");
                 setGender(data.gender || "Nam");
                 setPreferredArea(data.preferredArea || "");
+                setUser(prev => prev ? { ...prev, avatar: data.avatarUrl || undefined } : prev);
             })
             .catch((err) => {
                 console.error("Lỗi khi tải hồ sơ:", err);
@@ -49,7 +52,7 @@ export default function ProfilePage() {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [setUser]);
 
     // Xử lý gửi biểu mẫu cập nhật hồ sơ
     const handleSubmit = async (e: React.FormEvent) => {
@@ -69,8 +72,7 @@ export default function ProfilePage() {
             setProfile(updated);
             setMessage({ type: "success", text: "Cập nhật hồ sơ cá nhân thành công!" });
 
-            // Đồng bộ lại tên hiển thị trong AuthContext
-            setUser((prev) => (prev ? { ...prev, fullName: updated.fullname } : null));
+            setUser(prev => prev ? { ...prev, fullName: updated.fullname, avatar: updated.avatarUrl || undefined } : prev);
         } catch (err) {
             console.error("Lỗi khi lưu hồ sơ:", err);
             setMessage({ type: "error", text: "Cập nhật hồ sơ thất bại. Vui lòng thử lại!" });
@@ -90,7 +92,12 @@ export default function ProfilePage() {
         setMessage(null);
     };
 
-    const initial = (fullname || profile?.fullname || "U").charAt(0).toUpperCase();
+    function avatarSaved(updated: UserProfile) {
+        setProfile(prev => prev ? { ...prev, avatarUrl: updated.avatarUrl } : updated);
+        setUser(prev => prev ? { ...prev, avatar: updated.avatarUrl || undefined } : prev);
+        setChangingAvatar(false);
+        setMessage({ type: "success", text: "Đã cập nhật ảnh đại diện." });
+    }
 
     return (
         <AccountLayout breadcrumbCurrent="Hồ sơ cá nhân">
@@ -109,7 +116,7 @@ export default function ProfilePage() {
                         {message && (
                             <div className={`alert d-flex align-items-center gap-2 rounded-3 mb-4 ${
                                 message.type === "success" ? "alert-success text-success" : "alert-danger text-danger"
-                            }`}>
+                            }`} role={message.type === "error" ? "alert" : "status"}>
                                 <FontAwesomeIcon icon={message.type === "success" ? faCheckCircle : faExclamationCircle} />
                                 <span>{message.text}</span>
                             </div>
@@ -118,19 +125,7 @@ export default function ProfilePage() {
                         {/* Thẻ hiển thị avatar và trạng thái tài khoản */}
                         <div className="d-flex flex-column flex-md-row align-items-center justify-content-between p-3 rounded-4 border bg-light bg-opacity-50 mb-4 gap-3">
                             <div className="d-flex align-items-center gap-3">
-                                {user?.avatar ? (
-                                    <img
-                                        src={user.avatar}
-                                        alt={fullname || "Avatar"}
-                                        referrerPolicy="no-referrer"
-                                        className="profile-avatar-xl rounded-circle object-fit-cover flex-shrink-0"
-                                        style={{ width: "64px", height: "64px" }}
-                                    />
-                                ) : (
-                                    <div className="profile-avatar-xl bg-primary bg-opacity-10 text-primary fw-bold rounded-circle d-flex align-items-center justify-content-center flex-shrink-0">
-                                        {initial}
-                                    </div>
-                                )}
+                                <UserAvatar src={profile?.avatarUrl || user?.avatar} name={fullname || profile?.fullname} size={64} />
                                 <div>
                                     <div className="fw-bold text-dark fs-5 mb-1">{fullname || profile?.fullname}</div>
                                     <div className="text-muted fs-8">
@@ -138,7 +133,8 @@ export default function ProfilePage() {
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" className="btn btn-dark fw-bold px-4 py-2 rounded-3 fs-7 text-nowrap">
+                            <button type="button" className="btn btn-outline-primary account-button text-nowrap"
+                                disabled={saving || !profile} onClick={() => setChangingAvatar(true)}>
                                 Thay ảnh đại diện
                             </button>
                         </div>
@@ -247,6 +243,8 @@ export default function ProfilePage() {
                     </>
                 )}
             </div>
+            {changingAvatar && <ChangeAvatarModal name={fullname || profile?.fullname || "Người dùng"}
+                currentAvatar={profile?.avatarUrl || user?.avatar} onClose={() => setChangingAvatar(false)} onSaved={avatarSaved} />}
         </AccountLayout>
     );
 }
