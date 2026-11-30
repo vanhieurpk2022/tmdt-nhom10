@@ -1,5 +1,4 @@
-import { faHeart } from "@fortawesome/free-regular-svg-icons";
-import { useFavorites } from "../api/FavoriteContext";
+import FavoriteButton from "../components/product/FavoriteButton";
 import {
     faStar,
     faLeaf,
@@ -38,7 +37,6 @@ import "../css/pages/product-detail.css";
 const FALLBACK_IMAGE = "/images/home/grapefruit-cold-pressed.png";
 
 export default function ProductDetailPage() {
-    const favorites = useFavorites();
     const { id: paramId } = useParams<{ id: string }>();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
@@ -320,15 +318,8 @@ export default function ProductDetailPage() {
                         <div className="product-detail-information">
                             <div className="product-detail-heading">
                                 <h1 className="product-detail-title fw-bold text-dark mb-0">{product.name}</h1>
-                                <button
-                                    className="btn product-detail-favorite rounded-circle d-flex align-items-center justify-content-center text-muted flex-shrink-0"
-                                    title="Thêm vào yêu thích"
-                                    aria-label="Thêm vào yêu thích"
-                                    aria-pressed={favorites.products.some(p => p.id === product.id)}
-                                    onClick={() => { void favorites.toggle(product.id); }}
-                                >
-                                    <FontAwesomeIcon icon={faHeart} />
-                                </button>
+                                <FavoriteButton productId={product.id} productName={product.name}
+                                    className="btn product-detail-favorite rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" />
                             </div>
 
                             <div className="product-detail-rating">

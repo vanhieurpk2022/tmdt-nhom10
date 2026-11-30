@@ -5,6 +5,8 @@ export const FavoriteContext = createContext<{
   products: ProductCard[];
   loading: boolean;
   error: string;
+  pendingIds: number[];
+  refresh: () => Promise<void>;
   toggle: (id: number) => Promise<void>;
 } | null>(null);
 
