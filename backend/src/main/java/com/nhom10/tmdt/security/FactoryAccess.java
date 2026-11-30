@@ -23,6 +23,7 @@ public class FactoryAccess {
         if (authentication == null || !authentication.isAuthenticated()) throw denied();
         User user = users.findByEmail(authentication.getName()).orElseThrow(this::denied);
         if (user.getStatus() != UserStatus.ACTIVE || user.getFactory() == null) throw denied();
+        FactoryAccountPolicy.requireWorkspaceAllowed(user.getFactory());
         return user;
     }
 

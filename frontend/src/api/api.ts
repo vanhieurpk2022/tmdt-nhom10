@@ -32,9 +32,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
     (response: AxiosResponse) => response,
 
-    (error: AxiosError) => {
+    (error: AxiosError<{ error?: string; message?: string }>) => {
         const url = error.config?.url ?? "";
         const isAuthEndpoint = AUTH_ENDPOINTS.some((p) => url.includes(p));
+
+        if (error.response?.status === 403 && error.response.data?.error === "FACTORY_ACCESS_BLOCKED") {
+            window.dispatchEvent(new CustomEvent("auth:factory-blocked", {
+                detail: { message: error.response.data.message },
+            }));
+        }
 
         if (error.response?.status === 401 && !isAuthEndpoint) {
             // Chỉ báo cho app biết. AuthContext sẽ tự setUser(null).

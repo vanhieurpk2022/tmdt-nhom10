@@ -22,6 +22,7 @@ import com.nhom10.tmdt.repo.FactoryRepository;
 import com.nhom10.tmdt.repo.RoleRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.imp.EmailSevice;
+import com.nhom10.tmdt.security.FactoryAccountPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -53,6 +54,7 @@ public class UserServiceImp implements UserService {
                 );
 
         if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
         return new LoginResponse.UserResponse(
@@ -113,6 +115,7 @@ public class UserServiceImp implements UserService {
         if(!bCryptPasswordEncoder.matches(request.password(),user.getPassword())){
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
+        FactoryAccountPolicy.requireLoginAllowed(user);
 
         if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
@@ -167,6 +170,7 @@ public class UserServiceImp implements UserService {
 
         // 3. Tạo JWT và trả về
         if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
         String accessToken = jwtService.generateToken(
@@ -218,6 +222,7 @@ public class UserServiceImp implements UserService {
         }
 
         if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
         String resolvedAvatar = facebookAvatarService.resolve(user.getId(), user.getAvatarUrl(), avatarUrl);
         if (!Objects.equals(resolvedAvatar, user.getAvatarUrl())) {
             user.setAvatarUrl(resolvedAvatar);

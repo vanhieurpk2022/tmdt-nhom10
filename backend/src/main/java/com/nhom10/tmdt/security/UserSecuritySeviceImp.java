@@ -27,6 +27,7 @@ public class UserSecuritySeviceImp implements UserSecutiryService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy người dùng"));
+        FactoryAccountPolicy.requireLoginAllowed(user);
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getEmail())

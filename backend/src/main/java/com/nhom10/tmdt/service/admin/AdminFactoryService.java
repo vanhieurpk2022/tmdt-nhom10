@@ -102,7 +102,8 @@ public class AdminFactoryService {
         factories.saveAndFlush(factory);
         history.save(FactoryStatusHistory.builder().factory(factory).previousStatus(current).status(request.status())
             .reason(reason).changedBy(actor).createdAt(clock.instant()).build());
-        // Không khóa tài khoản nhân viên: xưởng dừng nhận đơn mới vẫn phải xử lý đơn cũ và đối soát.
+        // Giữ nguyên trạng thái tài khoản riêng. Quyền đăng nhập/thao tác được kiểm tra theo
+        // trạng thái xưởng ở mỗi yêu cầu, nên mở lại xưởng không vô tình mở khóa nhân viên bị cấm.
         return detail(factory);
     }
 

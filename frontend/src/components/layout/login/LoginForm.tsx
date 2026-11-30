@@ -182,9 +182,9 @@ export function LoginForm() {
                     </div>
                 )}
 
-                {errorMessage && (
+                {(errorMessage || location.state?.error) && (
                     <div className="alert alert-danger py-2 px-3 small rounded-3 mb-2 text-center" style={{ fontSize: '13px' }}>
-                        {errorMessage}
+                        {errorMessage || location.state?.error}
                     </div>
                 )}
 

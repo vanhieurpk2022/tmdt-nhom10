@@ -86,7 +86,7 @@ export default function FactoryDetailPage() {
     if (!factoryId || factoryQuery.isError || !factory) {
         return <div className="factory-detail-page text-center py-5">
             <FontAwesomeIcon icon={faIndustry} className="display-4 text-secondary mb-3" />
-            <h1 className="h4" role="alert">{!factoryId || factoryStatus === 404 ? "Không tìm thấy xưởng." : "Không thể tải thông tin xưởng. Vui lòng thử lại."}</h1>
+            <h1 className="h4" role="alert">{!factoryId || factoryStatus === 404 ? "Xưởng không tồn tại hoặc hiện đã ngừng hoạt động." : "Không thể tải thông tin xưởng. Vui lòng thử lại."}</h1>
             <div className="d-flex gap-3 justify-content-center mt-3">
                 <Link to={ROUTES.FACTORIES} className="btn btn-outline-secondary">Danh sách xưởng</Link>
                 {factoryId && <button type="button" className="btn btn-danger" onClick={() => factoryQuery.refetch()}>Thử lại</button>}

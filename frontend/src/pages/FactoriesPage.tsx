@@ -12,6 +12,8 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FactoryApiService, type FactoryItem } from "../api/FactoryService";
 import { ROUTES } from "../routes/routes";
+import { FactoryStatus } from "../enums/FactoryStatus";
+import { factoryStatusMeta } from "../utils/factoryStatus";
 import "../css/pages/factories.css";
 
 export default function FactoriesPage() {
@@ -21,9 +23,12 @@ export default function FactoriesPage() {
 
     useEffect(() => {
         let isMounted = true;
-        const fetchFactories = async () => {
+        let fetching = false;
+        const fetchFactories = async (initial = false) => {
+            if (fetching) return;
+            fetching = true;
             try {
-                setLoading(true);
+                if (initial) setLoading(true);
                 const data = await FactoryApiService.getAllFactories();
                 if (isMounted) {
                     setFactories(data);
@@ -31,14 +36,22 @@ export default function FactoriesPage() {
             } catch (err) {
                 console.error("Lỗi khi tải danh sách xưởng:", err);
             } finally {
+                fetching = false;
                 if (isMounted) {
                     setLoading(false);
                 }
             }
         };
-        fetchFactories();
+        void fetchFactories(true);
+        const refresh = () => {
+            if (document.visibilityState === "visible") void fetchFactories();
+        };
+        const interval = window.setInterval(refresh, 30_000);
+        window.addEventListener("focus", refresh);
         return () => {
             isMounted = false;
+            window.clearInterval(interval);
+            window.removeEventListener("focus", refresh);
         };
     }, []);
 
@@ -159,6 +172,7 @@ export default function FactoriesPage() {
                     <div className="row g-4">
                         {filteredFactories.map((factory) => {
                             const initial = factory.name ? factory.name.charAt(0).toUpperCase() : "X";
+                            const status = factoryStatusMeta[factory.factoryStatus as FactoryStatus];
                             return (
                                 <div key={factory.id} className="col-12 col-md-6 col-lg-4 col-xl-3">
                                     <div className="factory-card">
@@ -171,9 +185,9 @@ export default function FactoriesPage() {
                                             )}
                                             <div className="factory-card-banner-overlay" />
 
-                                            <span className="factory-status-badge active">
+                                            <span className={`factory-status-badge bg-${status?.tone || "secondary"}`}>
                                                 <FontAwesomeIcon icon={faCircleCheck} className="me-1" />
-                                                Hoạt động
+                                                {status?.label || "Chưa cập nhật"}
                                             </span>
 
                                             <div className="factory-card-avatar">

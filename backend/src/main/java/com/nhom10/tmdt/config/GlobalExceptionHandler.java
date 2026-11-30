@@ -15,6 +15,10 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler{
+    @ExceptionHandler(com.nhom10.tmdt.security.FactoryAccountBlockedException.class)
+    public ResponseEntity<java.util.Map<String, Object>> factoryBlocked(com.nhom10.tmdt.security.FactoryAccountBlockedException ex) {
+        return ResponseEntity.status(403).body(ex.body());
+    }
     @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ApiResponse<Void>> staleData(org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
         return ResponseEntity.status(409).body(new ApiResponse<>(409, "Dữ liệu vừa thay đổi. Vui lòng tải lại và thử lại."));

@@ -56,11 +56,15 @@ class AdminFactoryServiceTest {
         assertEquals(FactoryStatus.REJECTED,factory.getFactoryStatus()); assertNull(owner.getFactoryRole()); assertTrue(owner.getRoles().isEmpty());
         verifyNoInteractions(roles); verify(users,never()).save(any());
     }
-    @Test void suspensionKeepsExistingAccountAvailableForOldOrdersAndSettlement() {
+    @Test void suspensionKeepsIndividualAccountStatusButBlocksFactoryAccessUntilReopened() {
         factory.setFactoryStatus(FactoryStatus.ACTIVE); owner.setFactoryRole(FactoryRole.OWNER);
         service.changeStatus(99L,change(FactoryStatus.SUSPENDED,FactoryStatus.ACTIVE),"admin@factory.test");
         assertEquals(FactoryStatus.SUSPENDED,factory.getFactoryStatus()); assertEquals(UserStatus.ACTIVE,owner.getStatus());
         assertEquals(FactoryRole.OWNER,owner.getFactoryRole()); verify(users,never()).save(any());
+        assertThrows(com.nhom10.tmdt.security.FactoryAccountBlockedException.class,
+            () -> com.nhom10.tmdt.security.FactoryAccountPolicy.requireLoginAllowed(owner));
+        service.changeStatus(99L,change(FactoryStatus.ACTIVE,FactoryStatus.SUSPENDED),"admin@factory.test");
+        assertDoesNotThrow(() -> com.nhom10.tmdt.security.FactoryAccountPolicy.requireLoginAllowed(owner));
     }
     @Test void staleOrInvalidStatusAndBlankReasonCannotChangeFactory() {
         assertThrows(ResponseStatusException.class,() -> service.changeStatus(99L,change(FactoryStatus.SUSPENDED,FactoryStatus.ACTIVE),"admin"));

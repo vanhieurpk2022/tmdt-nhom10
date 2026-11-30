@@ -33,4 +33,18 @@ class FactoryAccessTest {
         user.setStatus(UserStatus.INACTIVE);
         assertThrows(ResponseStatusException.class, access::currentUser);
     }
+    @Test void lockedFactoryBlocksStaffAndOwnerEvenWhenTheirAccountIsActive() {
+        user.getFactory().setFactoryStatus(FactoryStatus.SUSPENDED);
+        assertThrows(FactoryAccountBlockedException.class, access::currentUser);
+        user.setFactoryRole(FactoryRole.OWNER);
+        assertThrows(FactoryAccountBlockedException.class, access::owner);
+        user.getFactory().setFactoryStatus(FactoryStatus.ACTIVE);
+        assertDoesNotThrow(access::owner);
+    }
+    @Test void temporaryPauseStillAllowsExistingWork() {
+        user.getFactory().setFactoryStatus(FactoryStatus.INACTIVE);
+        assertDoesNotThrow(access::currentUser);
+        user.getFactory().setFactoryStatus(FactoryStatus.MAINTENANCE);
+        assertDoesNotThrow(access::currentUser);
+    }
 }

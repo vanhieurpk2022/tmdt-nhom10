@@ -40,6 +40,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
         if (userDetails != null && userDetails.getUsername() != null) {
             Optional<User> userOpt = userRepository.findByEmail(userDetails.getUsername());
             if (userOpt.isPresent() && userOpt.get().getFactory() != null) {
+                com.nhom10.tmdt.security.FactoryAccountPolicy.requireWorkspaceAllowed(userOpt.get().getFactory());
                 return userOpt.get().getFactory().getId();
             }
         }
