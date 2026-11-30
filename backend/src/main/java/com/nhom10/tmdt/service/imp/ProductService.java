@@ -211,21 +211,16 @@ public class ProductService {
         return ProductPublication.publicProducts().and((root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // Tìm trên toàn bộ sản phẩm trước khi đếm và phân trang, không lọc trên một trang mẫu.
+            // Phần sản phẩm chỉ tìm theo tên; tên xưởng được tìm riêng trên thanh tìm kiếm.
+            // Lọc trước khi đếm và phân trang để dropdown và trang kết quả khớp nhau.
             if (!req.keyword().isBlank()) {
                 String normalized = java.text.Normalizer.normalize(req.keyword(), java.text.Normalizer.Form.NFD)
                         .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replace('đ', 'd');
-                var factory = root.join("factory", JoinType.LEFT);
-                var category = root.join("category", JoinType.LEFT);
-                List<Expression<String>> fields = List.of(root.get("name"), root.get("description"),
-                        factory.get("name"), category.get("name"));
-                List<Expression<String>> searchable = fields.stream()
-                        .map(field -> cb.function("replace", String.class, cb.lower(cb.coalesce(field, "")),
-                                cb.literal("đ"), cb.literal("d"))).toList();
+                Expression<String> name = cb.function("replace", String.class,
+                        cb.lower(cb.coalesce(root.get("name"), "")), cb.literal("đ"), cb.literal("d"));
                 for (String word : normalized.split("\\s+")) {
                     String pattern = "%" + word.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-                    Predicate[] matches = searchable.stream().map(field -> cb.like(field, pattern, '!')).toArray(Predicate[]::new);
-                    predicates.add(cb.or(matches));
+                    predicates.add(cb.like(name, pattern, '!'));
                 }
             }
 

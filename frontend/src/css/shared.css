@@ -72,7 +72,7 @@
 
 :is(.cart-summary-card, .checkout-summary-card) {
     position: sticky;
-    top: 20px;
+    top: calc(var(--site-header-height, 0px) + 20px);
 }
 
 .order-success-product-list {

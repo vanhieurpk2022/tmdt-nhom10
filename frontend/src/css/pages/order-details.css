@@ -147,7 +147,7 @@
 
 .order-details-page .order-success-summary {
     position: sticky;
-    top: 24px;
+    top: calc(var(--site-header-height, 0px) + 24px);
 }
 
 .order-details-page .order-success-section-heading,

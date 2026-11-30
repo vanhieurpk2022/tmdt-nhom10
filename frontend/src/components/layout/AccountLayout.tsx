@@ -49,7 +49,7 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
                 <div className="row g-4">
                     {/* Thanh bên điều hướng (Sidebar) */}
                     <div className="col-12 col-lg-3">
-                        <div className="bg-white rounded-4 shadow-sm p-4 sticky-lg-top" style={{ top: "2rem", zIndex: 10 }}>
+                        <div className="bg-white rounded-4 shadow-sm p-4 sticky-lg-top" style={{ top: "calc(var(--site-header-height, 0px) + 20px)", zIndex: 10 }}>
                             {/* Thông tin hồ sơ ở Sidebar */}
                             <div className="d-flex align-items-center gap-3 mb-4">
                                 <UserAvatar src={user?.avatar} name={displayName} size={48} />
