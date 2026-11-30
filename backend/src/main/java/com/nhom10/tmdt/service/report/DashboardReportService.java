@@ -59,7 +59,7 @@ public class DashboardReportService {
         var rows = selected(data,metric,dimension,key,bucket);
         long offset = (long) page*size;
         return new Details(offset>=rows.size()?List.of():rows.subList((int)offset,(int)Math.min(offset+size,rows.size())),page,size,rows.size(),
-                (rows.size()+size-1)/size,metrics(rows));
+                (rows.size()+size-1)/size,metrics(rows,"orders".equals(metric)));
     }
 
     private List<Entry> selected(Data data,String metric,String dimension,String key,String bucket) {
@@ -86,7 +86,7 @@ public class DashboardReportService {
         csvRow(csv,"Từ ngày",data.range().from(),"Đến ngày",data.range().to(),"Múi giờ",ReportRange.ZONE.getId());
         csvRow(csv,"Mã","Ngày ghi nhận","Nghiệp vụ","Xưởng","Sản phẩm","Tiền hàng hoàn tất","Điều chỉnh hoàn","Tiền hàng sau hoàn","Phí sàn","Xưởng hưởng","Số chai","Hoàn khách","Giải ngân");
         for(var e:rows) csvRow(csv,e.code(),e.time(),eventLabel(e.event()),e.factory(),e.product(),e.grossSales(),e.refunds(),e.revenue(),e.platformFee(),e.netRevenue(),e.quantity(),e.cashRefunds(),e.payouts());
-        var total=metrics(rows);
+        var total=metrics(rows,"orders".equals(metric));
         csvRow(csv,"TỔNG","","","","",total.getGrossSales(),total.getRefunds(),total.getRevenue(),total.getPlatformFee(),total.getNetRevenue(),total.getQuantity(),total.getCashRefunds(),total.getPayouts());
         return csv.toString();
     }
@@ -157,7 +157,9 @@ public class DashboardReportService {
             if (lines.isEmpty()) return 0;
             var first=lines.getFirst(); String method=order.getPaymentMethod()==null?"OTHER":order.getPaymentMethod().name();
             String status=order.getStatus()==null?"UNKNOWN":order.getStatus().name();
-            if (order.getCreatedAt()!=null) events.add(entry(order,first,order.getCreatedAt(),"ORDER",status,method,0,0,0,0,0,0,0));
+            // Dòng ORDER mang giá trị đơn để hiển thị khi xem chi tiết; metrics() bỏ qua tiền của ORDER nên không cộng đôi.
+            if (order.getCreatedAt()!=null) events.add(entry(order,first,order.getCreatedAt(),"ORDER",status,method,
+                    lines.stream().mapToLong(RevenueAccounting.Line::goods).sum(),0,lines.stream().mapToLong(RevenueAccounting.Line::fee).sum(),0,0,0,0));
             if (RevenueAccounting.recognized(order)) {
                 LocalDateTime time=order.getDeliveredAt();
                 if (time==null) { time=order.getCreatedAt(); missingDates++; }
@@ -180,9 +182,14 @@ public class DashboardReportService {
                 product.getCategory()==null?"Chưa phân loại":product.getCategory().getName(),product.getProductType()==null?"NORMAL":product.getProductType().name(),
                 gross,refunded,gross-refunded,fee,gross-refunded-fee,discount,quantity,paid,cash);
     }
-    public static Metrics metrics(List<Entry> rows) {
+    public static Metrics metrics(List<Entry> rows) { return metrics(rows,false); }
+    /** includeOrderMoney=true chỉ dùng cho tổng của danh sách chi tiết "đơn phát sinh". */
+    public static Metrics metrics(List<Entry> rows, boolean includeOrderMoney) {
         Metrics m=new Metrics(); Set<Long> orders=new HashSet<>(),completed=new HashSet<>(),cancelled=new HashSet<>();
         for(var e:rows) {
+            if(e.event().equals("ORDER") && !includeOrderMoney) {
+                orders.add(e.orderId()); if(e.status().equals("CANCELLED")) cancelled.add(e.orderId()); continue;
+            }
             m.setGrossSales(m.getGrossSales()+e.grossSales()); m.setRefunds(m.getRefunds()+e.refunds());
             m.setRevenue(m.getRevenue()+e.revenue()); m.setPlatformFee(m.getPlatformFee()+e.platformFee()); m.setNetRevenue(m.getNetRevenue()+e.netRevenue());
             m.setDiscounts(m.getDiscounts()+e.discounts()); m.setQuantity(m.getQuantity()+e.quantity()); m.setPayouts(m.getPayouts()+e.payouts()); m.setCashRefunds(m.getCashRefunds()+e.cashRefunds());

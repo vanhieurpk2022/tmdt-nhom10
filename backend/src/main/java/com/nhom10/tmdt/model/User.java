@@ -85,7 +85,7 @@ public class User {
     @ToString.Exclude
     private String codeActive;
 
-    @Column(name="avatar_url")
+    @Column(name="avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
     @Column(name="cskh_note", columnDefinition = "TEXT")
