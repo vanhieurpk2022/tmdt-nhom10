@@ -38,10 +38,23 @@
 .factory-workspace .factory-data-table .text-truncate { min-width: 0; }
 .factory-workspace .factory-data-table .badge { white-space: normal; line-height: 1.4; }
 .factory-workspace .factory-orders-table col[data-column="code"] { width: 116px; }
-.factory-workspace .factory-orders-table col[data-column="customerName"] { width: 22%; }
+.factory-workspace .factory-orders-table col[data-column="customerName"] { width: 26%; }
 .factory-workspace .factory-orders-table col[data-column="totalPrice"] { width: 126px; }
 .factory-workspace .factory-orders-table col[data-column="status"] { width: 140px; }
 .factory-workspace .factory-orders-table col[data-column="actions"] { width: 126px; }
+.factory-workspace .factory-order-product { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.factory-workspace .factory-order-product-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; }
+.factory-workspace .factory-order-product-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.factory-workspace .factory-orders-table .factory-order-type { flex-shrink: 0; white-space: nowrap; padding: 3px 7px; font-size: 10px; font-weight: 500; }
+.factory-workspace .factory-orders-table td[data-column="code"] strong,
+.factory-workspace .factory-orders-table td[data-column="totalPrice"] strong { white-space: nowrap; }
+.factory-orders-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.factory-orders-footer > span { flex-shrink: 0; }
+.factory-orders-footer nav { max-width: 100%; }
+.factory-orders-footer .pagination { flex-wrap: wrap; gap: 4px; --bs-pagination-color: #475569; --bs-pagination-active-bg: #e11d48; --bs-pagination-active-border-color: #e11d48; --bs-pagination-hover-color: #be123c; }
+.factory-orders-footer .page-link { border-radius: 6px; min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.factory-orders-footer .page-link:disabled { cursor: default; }
+.factory-orders-footer .factory-orders-page-gap { background: transparent; border-color: transparent; min-width: 22px; }
 .factory-workspace .factory-staff-table th:last-child { width: 128px; }
 .factory-workspace .factory-staff-table th:nth-child(4) { width: 100px; }
 .factory-workspace .factory-staff-table th:nth-child(5) { width: 125px; }

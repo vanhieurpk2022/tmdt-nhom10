@@ -12,7 +12,6 @@ import { useNavigate } from "react-router";
 import SideBarFactory from "../components/admin/factory/SideBarFactory";
 import ProductOverview, { type FactoryProductTab } from "../components/admin/factory/ProductOverview";
 import { ProductHeader } from "../components/admin/factory/ProductHeader";
-import { BOTTLE_DESIGN_OPTIONS } from "../data/customScentData";
 import AddProductModal from "../components/admin/factory/AddProductModal";
 import { useToastContext } from "../components/toasts/ToastContext";
 import { features } from "../components/table/features";
@@ -154,35 +153,6 @@ export default function FactoryProductPage() {
 
     /* ---------- Xuất file CSV danh sách sản phẩm ---------- */
     const handleExportCsv = () => {
-        if (activeTab === "DEFAULT_LABEL") {
-            const headers = ["ID", "Tên mẫu nhãn", "Mã thiết kế", "Kiểu chai", "Chất liệu vỏ", "Nắp chai", "Phong cách nhãn", "Phụ phí"];
-            const rows = BOTTLE_DESIGN_OPTIONS.map((b) => [
-                `"${b.id}"`,
-                `"${b.title.replace(/"/g, '""')}"`,
-                `"${b.styleCode}"`,
-                `"${b.bottleShape}"`,
-                `"${b.glassStyle}"`,
-                `"${b.capStyle}"`,
-                `"${b.labelStyle}"`,
-                b.extraPrice,
-            ]);
-
-            const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.setAttribute(
-                "download",
-                `nhan_chai_mac_dinh_${new Date().toISOString().slice(0, 10)}.csv`
-            );
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast("Thành công", "Đã xuất file danh sách nhãn chai mặc định.", "success");
-            return;
-        }
-
         const listToExport = currentProducts;
         if (listToExport.length === 0) {
             showToast("Thông báo", "Không có sản phẩm nào để xuất file.", "info");
@@ -428,7 +398,6 @@ export default function FactoryProductPage() {
                         onTabChange={handleTabChange}
                         normalCount={normalProducts.length}
                         customCount={customProducts.length}
-                        defaultLabelCount={BOTTLE_DESIGN_OPTIONS.length}
                         onProduct={openAdd}
                         onExportCsv={handleExportCsv}
                     />

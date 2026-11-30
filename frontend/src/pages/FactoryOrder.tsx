@@ -272,20 +272,18 @@ export default function FactoryOrder() {
                         const isCustom = row.productType === ProductType.CUSTOM;
 
                         return (
-                            <div className="d-flex flex-column gap-1" style={{ maxWidth: "260px" }}>
-                                <div className="d-flex align-items-center gap-2">
-                                    <span className="fw-medium text-dark text-truncate" title={row.productSummary}>
-                                        {row.productSummary || "Sản phẩm"}
-                                    </span>
+                            <div className="factory-order-product">
+                                <span className="factory-order-product-name fw-medium text-dark" title={row.productSummary}>
+                                    {row.productSummary || "Sản phẩm"}
+                                </span>
+                                <div className="factory-order-product-meta">
+                                    <span className="small text-muted">{row.itemCount} sản phẩm</span>
                                     {isCustom && (
-                                        <span className="badge bg-purple-subtle text-purple-emphasis border border-purple-subtle rounded-pill px-2 py-1 small fw-semibold">
-                                            Custom
+                                        <span className="factory-order-type badge bg-purple-subtle text-purple-emphasis border border-purple-subtle rounded-pill">
+                                            Phối hương
                                         </span>
                                     )}
                                 </div>
-                                <span className="small text-muted">
-                                    Số lượng: {row.itemCount} món
-                                </span>
                             </div>
                         );
                     },
@@ -367,6 +365,20 @@ export default function FactoryOrder() {
         state: { sorting },
         onSortingChange: setSorting,
     });
+
+    // Chỉ hiện trang đầu/cuối và các trang sát trang hiện tại, kể cả khi có hàng nghìn trang.
+    const pageNumbers: (number | "start-gap" | "end-gap")[] = [];
+    if (totalPages <= 7) {
+        for (let index = 0; index < totalPages; index++) pageNumbers.push(index);
+    } else if (page <= 2) {
+        pageNumbers.push(0, 1, 2, 3, "end-gap", totalPages - 1);
+    } else if (page >= totalPages - 3) {
+        pageNumbers.push(0, "start-gap", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1);
+    } else {
+        pageNumbers.push(0, "start-gap", page - 1, page, page + 1, "end-gap", totalPages - 1);
+    }
+    const firstItem = orders.length ? page * pageSize + 1 : 0;
+    const lastItem = orders.length ? page * pageSize + orders.length : 0;
 
     return (
         <div className="row g-0 min-vh-100 bg-light factory-workspace factory-orders">
@@ -498,7 +510,7 @@ export default function FactoryOrder() {
                                 </div>
 
                                 <span className="badge rounded-pill bg-light text-dark border px-3 py-2">
-                                    {totalElements} đơn hàng
+                                    {totalElements.toLocaleString("vi-VN")} đơn hàng
                                 </span>
                             </div>
                         </div>
@@ -580,32 +592,39 @@ export default function FactoryOrder() {
                         </div>
 
                         {/* Pagination Footer */}
-                        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 px-lg-4 py-3 border-top bg-white">
+                        <div className="factory-orders-footer px-3 py-3 border-top bg-white">
                             <span className="text-secondary small">
-                                Hiển thị {orders.length} / {totalElements} đơn hàng (Trang {page + 1}/{totalPages})
+                                <strong>{firstItem.toLocaleString("vi-VN")}–{lastItem.toLocaleString("vi-VN")}</strong> trên {totalElements.toLocaleString("vi-VN")} đơn hàng
                             </span>
 
                             {totalPages > 1 && (
-                                <nav>
+                                <nav aria-label="Phân trang đơn hàng xưởng">
                                     <ul className="pagination pagination-sm mb-0">
-                                        <li className={`page-item ${page === 0 ? "disabled" : ""}`}>
+                                        <li className={`page-item ${page === 0 || loading ? "disabled" : ""}`}>
                                             <button
                                                 className="page-link"
+                                                type="button"
+                                                disabled={page === 0 || loading}
                                                 onClick={() => setPage((prev) => Math.max(0, prev - 1))}
                                             >
                                                 Trước
                                             </button>
                                         </li>
-                                        {Array.from({ length: totalPages }).map((_, idx) => (
-                                            <li key={idx} className={`page-item ${idx === page ? "active" : ""}`}>
-                                                <button className="page-link" onClick={() => setPage(idx)}>
-                                                    {idx + 1}
+                                        {pageNumbers.map(item => typeof item === "string" ? (
+                                            <li key={item} className="page-item disabled"><span className="page-link factory-orders-page-gap" aria-hidden="true">…</span></li>
+                                        ) : (
+                                            <li key={item} className={`page-item ${item === page ? "active" : ""}`}>
+                                                <button type="button" className="page-link" disabled={loading || item === page}
+                                                    aria-label={`Trang ${item + 1}`} aria-current={item === page ? "page" : undefined} onClick={() => setPage(item)}>
+                                                    {(item + 1).toLocaleString("vi-VN")}
                                                 </button>
                                             </li>
                                         ))}
-                                        <li className={`page-item ${page >= totalPages - 1 ? "disabled" : ""}`}>
+                                        <li className={`page-item ${page >= totalPages - 1 || loading ? "disabled" : ""}`}>
                                             <button
                                                 className="page-link"
+                                                type="button"
+                                                disabled={page >= totalPages - 1 || loading}
                                                 onClick={() => setPage((prev) => Math.min(totalPages - 1, prev + 1))}
                                             >
                                                 Sau
