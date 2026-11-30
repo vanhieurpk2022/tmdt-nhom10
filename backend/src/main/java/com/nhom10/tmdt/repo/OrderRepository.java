@@ -1,6 +1,5 @@
 package com.nhom10.tmdt.repo;
 
-import com.nhom10.tmdt.enums.CancelReason;
 import com.nhom10.tmdt.enums.OrderStatus;
 import com.nhom10.tmdt.model.Order;
 import jakarta.persistence.LockModeType;
@@ -64,6 +63,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     Optional<Order> findByUserEmailAndCheckoutKey(String email, String checkoutKey);
 
+    List<Order> findByCheckoutGroupIdOrderByIdAsc(Long checkoutGroupId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.checkoutGroup.id = :groupId order by o.id")
+    List<Order> lockCheckoutGroup(Long groupId);
+
     @Query("select o.status as status, count(o) as total from Order o where o.user.email = :email group by o.status")
     List<StatusCount> countStatuses(String email);
 
@@ -86,7 +91,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             """)
     double totalSpent(String email);
 
-    @Query("select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a where a.orderId = o.id and a.status = 'NEEDS_REVIEW') order by o.id")
+    @Query("""
+        select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT
+          and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a
+            where a.status = 'NEEDS_REVIEW' and (a.orderId = o.id or exists
+              (select p.id from PaymentAllocation p where p.attemptId = a.id and p.orderId = o.id))) order by o.id
+        """)
     List<Long> findExpiredIds(Instant now, Pageable pageable);
 
     /**

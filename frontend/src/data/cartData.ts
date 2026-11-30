@@ -7,11 +7,13 @@ export interface CartItem {
     origin: string;
     description?: string;
     factoryName: string;
+    factoryId?: number | null;
     factoryCode: string;
     price: number;
     quantity: number;
     selected: boolean;
     image: string;
+    imageUrls?: string[];
     inStock: boolean;
     stockQuantity?: number;
     stockStatus?: string;

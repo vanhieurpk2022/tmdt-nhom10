@@ -5,6 +5,7 @@ import type { OrderHistoryItem, OrderStatus } from "../../data/orderHistoryData"
 import { orderStatusLabels } from "../../data/orderHistoryData";
 import { Link } from "react-router";
 import { fallbackCartImage } from "../../data/cartData";
+import { ROUTES } from "../../routes/routes";
 
 interface OrderHistoryCardProps {
     order: OrderHistoryItem;
@@ -33,6 +34,7 @@ export default function OrderHistoryCard({ order }: OrderHistoryCardProps) {
                     <span>Mã đơn hàng</span>
                     <h3>{order.code}</h3>
                     <p>{order.createdAt}</p>
+                    {order.factoryName && <p>{order.factoryName}{order.checkoutGroupId && ` · Đợt đặt hàng #${order.checkoutGroupId}`}</p>}
                 </div>
                 <div className={`order-history-status ${order.status}`}>
                     <FontAwesomeIcon icon={statusIcons[order.status]} />
@@ -73,7 +75,8 @@ export default function OrderHistoryCard({ order }: OrderHistoryCardProps) {
                 </div>
             </div>
 
-            <div className="order-history-actions">
+            <div className="order-history-actions flex-wrap gap-2">
+                {order.checkoutGroupId && <Link className="btn btn-light border account-button" to={`${ROUTES.ORDER_SUCCESS}?checkoutId=${order.checkoutGroupId}`}>Xem các đơn cùng đợt</Link>}
                 <Link className="btn btn-outline-primary account-button order-history-outline-btn" to={order.detailUrl || "/orders"}>
                     Xem chi tiết
                 </Link>

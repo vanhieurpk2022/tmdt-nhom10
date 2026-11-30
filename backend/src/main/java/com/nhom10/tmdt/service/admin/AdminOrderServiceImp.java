@@ -5,11 +5,10 @@ import com.nhom10.tmdt.enums.*;
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.*;
 import com.nhom10.tmdt.service.order.OrderCancellationService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -39,7 +37,7 @@ public class AdminOrderServiceImp implements AdminOrderService {
     private final FactoryRepository factoryRepository;
     private final RefundRepository refundRepository;
     private final OrderCancellationService cancellations;
-    private final EntityManager entityManager;
+    private final OrderLocks orderLocks;
 
     @Override
     @Transactional(readOnly = true)
@@ -182,10 +180,7 @@ public class AdminOrderServiceImp implements AdminOrderService {
     }
 
     private Order lockedOrder(Long id) {
-        Order order = orderRepository.lockById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: " + id));
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
-        return order;
+        return orderLocks.lock(id);
     }
 
     private AdminOrderListItemResponse mapToListItem(Order order) {

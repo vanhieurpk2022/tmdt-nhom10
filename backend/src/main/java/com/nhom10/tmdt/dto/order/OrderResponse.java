@@ -24,6 +24,10 @@ public record OrderResponse(
         com.nhom10.tmdt.enums.PaymentStatus paymentStatus,
         CancelReason cancelReason,
         Instant cancelledAt,
-        String cancellationNote
+        String cancellationNote,
+        Long checkoutGroupId,
+        Long factoryId,
+        String factoryName,
+        double discountAmount
 ) {
 }

@@ -47,6 +47,19 @@ public class OrderController {
     private final OrderCancellationService cancellations;
     private final CartService cartService;
     private final OrderRefundService orderRefunds;
+    private final com.nhom10.tmdt.service.order.CheckoutPricing checkoutPricing;
+
+    @PostMapping("/quote")
+    public ApiResponse<com.nhom10.tmdt.dto.order.CheckoutQuote> quote(Authentication auth,
+            @Valid @RequestBody CreateOrderRequest request) {
+        return new ApiResponse<>(200, "Chi phí đặt hàng theo xưởng", checkoutPricing.preview(auth.getName(), request));
+    }
+
+    @GetMapping("/groups/{id}")
+    public ResponseEntity<ApiResponse<com.nhom10.tmdt.dto.order.CheckoutResponse>> group(Authentication auth, @PathVariable Long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(new ApiResponse<>(200, "Thông tin lượt đặt hàng", orderService.getCheckout(auth.getName(), id)));
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<OrderHistoryResponse>> list(Authentication auth,

@@ -10,11 +10,29 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.*;
+import com.nhom10.tmdt.service.report.RevenueAccounting;
 
 @Service @RequiredArgsConstructor
 public class VoucherService {
     private final VoucherRepository vouchers;
     public record Discount(Voucher voucher, long amount) {}
+    public record CheckoutDiscount(Voucher voucher, Map<Long, Long> amounts) {}
+    public CheckoutDiscount checkoutDiscount(String code, Map<Long, Long> subtotals, boolean reserve) {
+        if (code == null || code.isBlank()) return new CheckoutDiscount(null, Map.of());
+        Voucher voucher = (reserve ? vouchers.lockByCode(normalize(code)) : vouchers.findByCode(normalize(code)))
+            .orElseThrow(() -> invalid("Mã giảm giá không tồn tại"));
+        var eligible = subtotals.entrySet().stream().filter(entry -> voucher.getFactory() == null
+            || voucher.getFactory().getId().equals(entry.getKey())).sorted(Map.Entry.comparingByKey()).toList();
+        if (eligible.isEmpty()) throw invalid("Mã giảm giá không áp dụng cho các xưởng đã chọn");
+        long subtotal = eligible.stream().mapToLong(Map.Entry::getValue).sum();
+        long amount = calculate(voucher, subtotal, voucher.getFactory() == null ? null : voucher.getFactory().getId()).amount();
+        var shares = RevenueAccounting.allocate(amount, eligible.stream().map(Map.Entry::getValue).toList());
+        Map<Long, Long> amounts = new LinkedHashMap<>();
+        for (int i = 0; i < eligible.size(); i++) amounts.put(eligible.get(i).getKey(), shares.get(i));
+        if (reserve) voucher.setUsedCount(Math.addExact(voucher.getUsedCount(), 1));
+        return new CheckoutDiscount(voucher, Map.copyOf(amounts));
+    }
     public Discount preview(String code, long subtotal, Long factoryId) {
         if (code == null || code.isBlank()) return new Discount(null, 0);
         return calculate(vouchers.findByCode(normalize(code)).orElseThrow(() -> invalid("Mã giảm giá không tồn tại")), subtotal, factoryId);

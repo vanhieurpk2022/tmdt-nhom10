@@ -139,7 +139,8 @@ public class PurchaseItemService {
                 product.getFactory() == null ? null : product.getFactory().getName(), image,
                 price(item), item.getQuantity(), stock,
                 stock <= 0 ? "Hết hàng" : stock <= 10 ? "Sắp hết" : "Còn hàng",
-                price(item) * item.getQuantity(), variant.getId(), variant.getMil());
+                price(item) * item.getQuantity(), variant.getId(), variant.getMil(),
+                product.getFactory() == null ? null : product.getFactory().getId());
     }
 
     private ResponseStatusException error(String message) {

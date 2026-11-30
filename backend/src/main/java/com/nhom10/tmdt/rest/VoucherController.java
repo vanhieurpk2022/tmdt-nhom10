@@ -26,6 +26,7 @@ public class VoucherController {
     private final FactoryAccess access;
     private final VoucherService pricing;
     private final PurchaseItemService purchases;
+    private final com.nhom10.tmdt.service.order.CheckoutPricing checkoutPricing;
     public record VoucherInput(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{3,32}") String code,
                                @NotBlank @Pattern(regexp = "PERCENT|FIXED") String discountType,
                                @NotNull @Positive Double discountValue, @PositiveOrZero Double maxDiscountAmount,
@@ -75,9 +76,7 @@ public class VoucherController {
     @PostMapping("/vouchers/preview") @Transactional(readOnly = true)
     public ApiResponse<Map<String, Long>> preview(@Valid @RequestBody Preview request, Principal principal) {
         var items = request.buyNow() == null ? purchases.selectCartItems(principal.getName(), request.cartItemIds()) : List.of(purchases.resolve(request.buyNow()));
-        var factoryIds = items.stream().map(i -> i.getProduct().getFactory().getId()).distinct().toList();
-        if (factoryIds.size() != 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ áp dụng mã cho đơn của một xưởng");
-        long subtotal = items.stream().mapToLong(i -> Math.multiplyExact(Math.round(purchases.price(i)), i.getQuantity())).sum();
-        return new ApiResponse<>(200, "Giá trị giảm", Map.of("discount", pricing.preview(request.code(), subtotal, factoryIds.getFirst()).amount()));
+        var discount = pricing.checkoutDiscount(request.code(), checkoutPricing.subtotals(items), false);
+        return new ApiResponse<>(200, "Giá trị giảm", Map.of("discount", discount.amounts().values().stream().mapToLong(Long::longValue).sum()));
     }
 }

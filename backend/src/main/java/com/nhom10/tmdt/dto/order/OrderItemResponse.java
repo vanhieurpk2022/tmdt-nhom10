@@ -1,5 +1,7 @@
 package com.nhom10.tmdt.dto.order;
 
+import java.util.List;
+
 public record OrderItemResponse(
         Long id,
         Long productId,
@@ -10,6 +12,7 @@ public record OrderItemResponse(
         double unitPrice,
         double lineTotal,
         Long productMilId,
-        Integer mil
+        Integer mil,
+        List<String> imageUrls
 ) {
 }

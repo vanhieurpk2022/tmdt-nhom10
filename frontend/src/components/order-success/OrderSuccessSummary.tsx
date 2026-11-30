@@ -33,6 +33,9 @@ export default function OrderSuccessSummary({ order }: OrderSuccessSummaryProps)
                     <span>Phí vận chuyển</span>
                     <strong>{formatPrice(order.shippingFee)}</strong>
                 </div>
+                {(order.discountAmount ?? 0) > 0 && <div>
+                    <span>Giảm giá</span><strong>-{formatPrice(order.discountAmount!)}</strong>
+                </div>}
                 <div>
                     <span>Phương thức</span>
                     <strong>{paymentMethod}</strong>

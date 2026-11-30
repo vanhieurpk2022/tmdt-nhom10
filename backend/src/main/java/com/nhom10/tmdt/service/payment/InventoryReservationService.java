@@ -120,8 +120,20 @@ public class InventoryReservationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Số lượng hoàn kho vượt giới hạn cho phép");
         }
         order.setStockHeld(false);
-        vouchers.release(order.getAppliedVoucher());
         order.setStockRestoredAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (order.getCheckoutGroup() == null) {
+            vouchers.release(order.getAppliedVoucher());
+        } else if (order.getAppliedVoucher() != null && !order.getCheckoutGroup().isVoucherReleased()) {
+            long remaining = entityManager.createQuery("""
+                select count(o) from Order o where o.checkoutGroup.id = :groupId
+                    and o.appliedVoucher.id = :voucherId and o.stockRestoredAt is null
+                """, Long.class).setParameter("groupId", order.getCheckoutGroup().getId())
+                .setParameter("voucherId", order.getAppliedVoucher().getId()).getSingleResult();
+            if (remaining == 0) {
+                vouchers.release(order.getAppliedVoucher());
+                order.getCheckoutGroup().setVoucherReleased(true);
+            }
+        }
     }
 
     private ProductMil locked(Long id) {

@@ -5,10 +5,11 @@ import {
     faArrowRight, faArrowRotateRight, faBagShopping, faCheck,
     faCircleExclamation, faClock, faCreditCard, faReceipt,
 } from "@fortawesome/free-solid-svg-icons";
-import { orderService, formatOrderCode, type OrderResponse, type PaymentStatusResponse } from "../api/OrderService";
+import { orderService, formatOrderCode, type CheckoutResponse, type OrderResponse, type PaymentStatusResponse } from "../api/OrderService";
 import { useCart } from "../api/CartContext";
 import { ROUTES } from "../routes/routes";
 import Breadcrumb from "../components/layout/Breadcrumb";
+import CheckoutOrders from "../components/order-success/CheckoutOrders";
 
 const resultViews = {
     invalid: {
@@ -68,6 +69,7 @@ function PaymentResult({ params }: { params: URLSearchParams }) {
     const invalid = params.has("invalid");
     const [status, setStatus] = useState<PaymentStatusResponse | null>(null);
     const [order, setOrder] = useState<OrderResponse | null>(null);
+    const [checkout, setCheckout] = useState<CheckoutResponse | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [checking, setChecking] = useState(false);
@@ -82,10 +84,15 @@ function PaymentResult({ params }: { params: URLSearchParams }) {
         const result = ref ? await orderService.vnpayStatus(ref) : await orderService.paymentStatus(orderId);
         if (version !== requestState.current.version) return;
         if (result.paymentStatus === "PAID") {
-            navigate(`${ROUTES.ORDER_SUCCESS}?orderId=${result.orderId}`, { replace: true });
+            navigate(`${ROUTES.ORDER_SUCCESS}?${result.checkoutGroupId ? `checkoutId=${result.checkoutGroupId}` : `orderId=${result.orderId}`}`, { replace: true });
             return result;
         }
         setStatus(result);
+        if (result.checkoutGroupId) {
+            const group = await orderService.getCheckout(result.checkoutGroupId);
+            if (version !== requestState.current.version) return;
+            setCheckout(group);
+        }
         if (requestState.current.loadedOrderId !== result.orderId) {
             const details = await orderService.getOrder(result.orderId);
             if (version !== requestState.current.version) return;
@@ -193,8 +200,8 @@ function PaymentResult({ params }: { params: URLSearchParams }) {
                             </div>
                             <dl className="row g-3 mb-0">
                                 <div className="col-12 col-sm-6">
-                                    <dt className="small text-secondary fw-normal mb-1">Mã đơn hàng</dt>
-                                    <dd className="fw-semibold mb-0">{order ? formatOrderCode(order.id) : "Đang tải…"}</dd>
+                                    <dt className="small text-secondary fw-normal mb-1">{status?.checkoutGroupId ? "Đợt đặt hàng" : "Mã đơn hàng"}</dt>
+                                    <dd className="fw-semibold mb-0">{status?.checkoutGroupId ? `#${status.checkoutGroupId}` : order ? formatOrderCode(order.id) : "Đang tải…"}</dd>
                                 </div>
                                 <div className="col-12 col-sm-6">
                                     <dt className="small text-secondary fw-normal mb-1">Người nhận</dt>
@@ -207,12 +214,14 @@ function PaymentResult({ params }: { params: URLSearchParams }) {
                             </dl>
                             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 border-top mt-3 pt-3">
                                 <span>Tổng thanh toán</span>
-                                <strong className="payment-result-total h4 fw-bold mb-0 text-break">{order ? `${order.totalPrice.toLocaleString("vi-VN")} ₫` : "Đang tải…"}</strong>
+                                <strong className="payment-result-total h4 fw-bold mb-0 text-break">{status?.amountVnd != null ? `${status.amountVnd.toLocaleString("vi-VN")} ₫` : order ? `${order.totalPrice.toLocaleString("vi-VN")} ₫` : "Đang tải…"}</strong>
                             </div>
                         </section>}
 
+                        {checkout && <CheckoutOrders checkout={checkout} />}
+
                         <div className="d-grid d-md-flex flex-wrap align-items-center justify-content-md-end gap-2" role="group" aria-label="Thao tác thanh toán và đơn hàng">
-                            {!invalidLink && status?.canRetry && (!ref || status.attemptStatus === "FAILED") && <button type="button" className="btn btn-primary account-button" disabled={busy || checking} onClick={() => { void retry(); }}>
+                            {!invalidLink && status?.canRetry && (!ref || ["FAILED", "EXPIRED"].includes(status.attemptStatus ?? "")) && <button type="button" className="btn btn-primary account-button" disabled={busy || checking} onClick={() => { void retry(); }}>
                                 {busy ? "Đang xử lý…" : status.attemptStatus === "INITIATED" ? "Tiếp tục thanh toán" : "Thanh toán lại"}
                                 <FontAwesomeIcon icon={faArrowRight} aria-hidden="true" />
                             </button>}
@@ -224,8 +233,9 @@ function PaymentResult({ params }: { params: URLSearchParams }) {
                             <Link className="btn btn-light border account-button" to={ROUTES.ORDERS}>
                                 <FontAwesomeIcon icon={faBagShopping} aria-hidden="true" /> Đơn hàng của tôi
                             </Link>
-                            {status && <Link className="btn btn-outline-primary account-button" to={ROUTES.ORDER_DETAIL.replace(":id", String(status.orderId))}>
-                                <FontAwesomeIcon icon={faReceipt} aria-hidden="true" /> Xem chi tiết đơn hàng
+                            {status && <Link className="btn btn-outline-primary account-button" to={status.checkoutGroupId
+                                ? `${ROUTES.ORDER_SUCCESS}?checkoutId=${status.checkoutGroupId}` : ROUTES.ORDER_DETAIL.replace(":id", String(status.orderId))}>
+                                <FontAwesomeIcon icon={faReceipt} aria-hidden="true" /> {status.checkoutGroupId ? "Xem các đơn hàng" : "Xem chi tiết đơn hàng"}
                             </Link>}
                         </div>
                     </section>
