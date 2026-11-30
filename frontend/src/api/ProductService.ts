@@ -64,6 +64,8 @@ export interface ReviewItem {
     comment: string;
     reviewerName: string;
     createdAt: string;
+    verifiedPurchase?: boolean;
+    mil?: number | null;
 }
 
 export interface ProductDetail {

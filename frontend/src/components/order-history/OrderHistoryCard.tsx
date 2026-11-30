@@ -76,6 +76,7 @@ export default function OrderHistoryCard({ order }: OrderHistoryCardProps) {
             </div>
 
             <div className="order-history-actions flex-wrap gap-2">
+                {order.status === "completed" && order.detailUrl && <Link className="btn btn-primary account-button" to={`${order.detailUrl}#product-reviews`}>Đánh giá sản phẩm</Link>}
                 {order.checkoutGroupId && <Link className="btn btn-light border account-button" to={`${ROUTES.ORDER_SUCCESS}?checkoutId=${order.checkoutGroupId}`}>Xem các đơn cùng đợt</Link>}
                 <Link className="btn btn-outline-primary account-button order-history-outline-btn" to={order.detailUrl || "/orders"}>
                     Xem chi tiết

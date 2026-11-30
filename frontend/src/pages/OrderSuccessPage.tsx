@@ -14,6 +14,7 @@ import OrderSuccessHero from "../components/order-success/OrderSuccessHero";
 import OrderSuccessSummary from "../components/order-success/OrderSuccessSummary";
 import OrderActions from "../components/order-success/OrderActions";
 import OrderRefunds from "../components/order-success/OrderRefunds";
+import OrderProductReviews from "../components/order-success/OrderProductReviews";
 import CheckoutSuccess from "../components/order-success/CheckoutSuccess";
 import { ROUTES } from "../routes/routes";
 import "../css/pages/order-details.css";
@@ -90,6 +91,7 @@ function OrderDetails({ id, validId, detail }: { id: number; validId: boolean; d
                     <div className="order-details-layout">
                         <div className="order-details-main">
                             <OrderProductList items={orderedItems} />
+                            {order.status === "DELIVERED" && <OrderProductReviews key={order.id} order={order} />}
                             <OrderRefunds order={order} />
                             <OrderShippingInfo order={order} />
                             {!["CANCELLED", "RETURNED", "REFUNDED"].includes(order.status) && <OrderStatusTimeline status={order.status} />}

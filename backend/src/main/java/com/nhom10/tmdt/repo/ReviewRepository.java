@@ -8,6 +8,10 @@ import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 
 @RepositoryRestResource(path = "review")
 public interface ReviewRepository extends JpaRepository<Review, Long> {
+    boolean existsByOrderItemId(Long orderItemId);
+
+    @Query("select r from Review r where r.orderItem.order.id = :orderId")
+    java.util.List<Review> findByOrderId(@Param("orderId") Long orderId);
     @Query("""
         SELECT AVG(r.rating)
         FROM Review r

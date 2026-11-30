@@ -555,7 +555,10 @@ export default function ProductDetailPage() {
                                                 {product.reviews.map((rev) => (
                                                     <div key={rev.id} className="p-3 rounded-3 bg-light border">
                                                         <div className="d-flex justify-content-between align-items-center mb-2">
-                                                            <span className="fw-bold text-dark">{rev.reviewerName}</span>
+                                                            <div className="d-flex flex-wrap align-items-center gap-2"><span className="fw-bold text-dark">{rev.reviewerName}</span>
+                                                                {rev.verifiedPurchase && <span className="badge bg-success-subtle text-success fw-normal">Đã mua hàng</span>}
+                                                                {rev.mil != null && <span className="text-secondary small">{rev.mil}ml</span>}
+                                                            </div>
                                                             <div className="d-flex text-warning fs-8 gap-1">
                                                                 {[1, 2, 3, 4, 5].map((s) => (
                                                                     <FontAwesomeIcon
@@ -566,7 +569,7 @@ export default function ProductDetailPage() {
                                                                 ))}
                                                             </div>
                                                         </div>
-                                                        <p className="text-muted fs-7 mb-1">{rev.comment}</p>
+                                                        {rev.comment && <p className="text-muted fs-7 mb-1" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{rev.comment}</p>}
                                                         {rev.createdAt && (
                                                             <small className="text-muted" style={{ fontSize: "0.75rem" }}>
                                                                 {new Date(rev.createdAt).toLocaleDateString("vi-VN")}

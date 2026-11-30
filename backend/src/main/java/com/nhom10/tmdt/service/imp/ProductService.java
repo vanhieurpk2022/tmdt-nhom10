@@ -446,17 +446,7 @@ public class ProductService {
                             if (r2.getCreatedAt() == null) return -1;
                             return r2.getCreatedAt().compareTo(r1.getCreatedAt());
                         })
-                        .map(r -> new ReviewResponse(
-                                r.getId(),
-                                r.getRating(),
-                                r.getComment(),
-                                r.getUser() != null
-                                        ? (r.getUser().getFullname() != null && !r.getUser().getFullname().isBlank()
-                                                ? r.getUser().getFullname()
-                                                : r.getUser().getUsername())
-                                        : "Khách hàng",
-                                r.getCreatedAt()
-                        ))
+                        .map(ReviewResponse::from)
                         .toList()
                 : Collections.emptyList();
 
