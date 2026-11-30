@@ -10,6 +10,8 @@ export interface OrderHistoryProduct {
 }
 
 export interface OrderHistoryItem {
+    factoryName?: string | null;
+    checkoutGroupId?: number | null;
     detailUrl?: string;
     id: string;
     code: string;

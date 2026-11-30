@@ -5,6 +5,7 @@ import { faBagShopping } from "@fortawesome/free-solid-svg-icons";
 interface CodConfirmationModalProps {
     show: boolean;
     total: number;
+    orderCount?: number;
     isSubmitting: boolean;
     errorMessage: string;
     onCancel: () => void;
@@ -12,7 +13,7 @@ interface CodConfirmationModalProps {
 }
 
 export default function CodConfirmationModal({
-    show, total, isSubmitting, errorMessage, onCancel, onConfirm,
+    show, total, orderCount = 1, isSubmitting, errorMessage, onCancel, onConfirm,
 }: CodConfirmationModalProps) {
     return (
         <Modal
@@ -38,6 +39,7 @@ export default function CodConfirmationModal({
                 <p id="cod-confirmation-description">
                     Bạn sẽ thanh toán bằng tiền mặt cho nhân viên giao hàng khi nhận hàng.
                 </p>
+                {orderCount > 1 && <p className="small text-secondary">Gồm {orderCount} đơn theo xưởng. Bạn thanh toán riêng khi nhận từng đơn.</p>}
                 <div className="cod-confirmation-total">
                     <span>Tổng thanh toán</span>
                     <strong>{total.toLocaleString("vi-VN")} ₫</strong>

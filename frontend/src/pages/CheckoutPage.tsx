@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "../api/AuthContext";
 import { beginCheckout, clearPendingCheckout, getPendingCheckout, isDefinitiveCheckoutFailure, type PendingCheckout } from "../api/CheckoutSession";
 import { checkoutCartItemIdsKey, getBuyNowSelection, getPurchaseErrorMessage } from "../api/CheckoutSelection";
 import { addressService, type AddressItem } from "../api/AddressService";
 import { useCart } from "../api/CartContext";
 import { cartService, type CartItemResponse, type CartResponse } from "../api/CartService";
-import { orderService, saveLastOrder, type CheckoutResult, type PaymentMethod, type PaymentAvailability } from "../api/OrderService";
-import { shippingService } from "../api/ShippingService";
+import { orderService, saveLastOrder, type CheckoutResult, type CheckoutQuote, type PaymentMethod, type PaymentAvailability } from "../api/OrderService";
 import Breadcrumb from "../components/layout/Breadcrumb";
 import CheckoutProductList from "../components/checkout/CheckoutProductList";
 import CheckoutSummary from "../components/checkout/CheckoutSummary";
@@ -62,6 +61,7 @@ function toCartItem(item: CartItemResponse): CartItem {
         origin: `Tồn kho: ${item.stockQuantity}`,
         description: item.description ?? undefined,
         factoryName: item.factoryName || "Oilia Essential",
+        factoryId: item.factoryId,
         factoryCode: `SP-${item.productId}`,
         price,
         quantity: item.quantity,
@@ -94,9 +94,10 @@ export default function CheckoutPage() {
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(paymentMethods[0]?.id ?? "cod");
     const [deliveryNote, setDeliveryNote] = useState(defaultDeliveryNote);
     const [voucherCode, setVoucherCode] = useState('');
-    const [voucher, setVoucher] = useState<{ code: string; discount: number } | null>(null);
+    const [voucher, setVoucher] = useState<{ code: string } | null>(null);
     const [checkingVoucher, setCheckingVoucher] = useState(false);
-    const [shippingFee, setShippingFee] = useState(0);
+    const [quote, setQuote] = useState<CheckoutQuote | null>(null);
+    const shippingFee = quote?.shippingFee ?? 0;
     const [isShippingFeeLoading, setIsShippingFeeLoading] = useState(false);
     const [shippingFeeError, setShippingFeeError] = useState("");
     const [isLoading, setIsLoading] = useState(true);
@@ -132,7 +133,7 @@ export default function CheckoutPage() {
         } else if (result.order.paymentMethod === "VNPAY") {
             navigate(`${ROUTES.VNPAY_RESULT}?orderId=${result.order.id}`, { replace: true });
         } else {
-            navigate(`${ROUTES.ORDER_SUCCESS}?orderId=${result.order.id}`, { replace: true });
+            navigate(`${ROUTES.ORDER_SUCCESS}?${result.order.checkoutGroupId ? `checkoutId=${result.order.checkoutGroupId}` : `orderId=${result.order.id}`}`, { replace: true });
         }
     }, [navigate, refreshCart, user]);
 
@@ -153,14 +154,13 @@ export default function CheckoutPage() {
         buyNow: { ...buyNow, productMilId: checkoutItems[0]?.productMilId ?? buyNow.productMilId },
     } : { cartItemIds: checkoutItems.map((item) => item.id) }, [buyNow, checkoutItems]);
 
-    useEffect(() => { setVoucher(null); }, [checkoutItems]);
     const checkVoucher = async () => {
         if (checkingVoucher || isSubmitting) return;
         setCheckingVoucher(true); setErrorMessage('');
         try {
             const code = voucherCode.trim().toUpperCase();
-            const discount = await orderService.previewVoucher(code, purchaseSelection);
-            setVoucher({ code, discount });
+            await orderService.previewVoucher(code, purchaseSelection);
+            setVoucher({ code });
         } catch (error) { setVoucher(null); setErrorMessage(getCheckoutErrorMessage(error)); }
         finally { setCheckingVoucher(false); }
     };
@@ -179,12 +179,12 @@ export default function CheckoutPage() {
             setErrorMessage("Vui lòng chọn sản phẩm trong giỏ hàng trước khi đặt hàng.");
             return;
         }
-        if (checkingVoucher || new Set(checkoutItems.map(item => item.factoryName)).size > 1) {
-            setErrorMessage('Vui lòng chờ kiểm tra mã và chọn sản phẩm của một xưởng cho mỗi đơn.');
+        if (checkingVoucher) {
+            setErrorMessage('Vui lòng chờ kiểm tra mã giảm giá.');
             return;
         }
 
-        if (isLoading || isSubmitting || isShippingFeeLoading || (!shippingFeeError && shippingFee <= 0)) {
+        if (isLoading || isSubmitting || isShippingFeeLoading || (!shippingFeeError && !quote)) {
             setErrorMessage("Vui lòng chờ hệ thống tính phí vận chuyển.");
             return;
         }
@@ -239,7 +239,7 @@ export default function CheckoutPage() {
         deliveryNote,
         isLoading,
         isSubmitting,
-        shippingFee,
+        quote,
         isShippingFeeLoading,
         recoveryRequired,
         selectedAddress,
@@ -271,7 +271,8 @@ export default function CheckoutPage() {
             setIsLoading(true);
             setErrorMessage("");
             setCheckoutItems([]);
-            setShippingFee(0);
+            setVoucher(null);
+            setQuote(null);
             try {
                 if (!user) return;
                 const pending = getPendingCheckout(user.id);
@@ -330,21 +331,23 @@ export default function CheckoutPage() {
         async function calculateShippingFee() {
             try {
                 setIsShippingFeeLoading(true);
-                setShippingFee(0);
+                setQuote(null);
                 setShippingFeeError("");
 
-                const quote = await shippingService.calculateFee({
+                const quote = await orderService.quote({
                     addressId: selectedAddress.id,
                     ...purchaseSelection,
+                    paymentMethod: paymentMethodMap[selectedPaymentMethod] ?? "COD",
+                    voucherCode: voucher?.code,
                 });
 
                 if (isActive) {
-                    setShippingFee(quote.shippingFee);
+                    setQuote(quote);
                 }
             } catch (error) {
                 console.error(error);
                 if (isActive) {
-                    setShippingFee(0);
+                    setQuote(null);
                     setShippingFeeError(getShippingFeeErrorMessage(error));
                 }
             } finally {
@@ -359,7 +362,7 @@ export default function CheckoutPage() {
         return () => {
             isActive = false;
         };
-    }, [checkoutItems, purchaseSelection, selectedAddress]);
+    }, [checkoutItems, purchaseSelection, selectedAddress, selectedPaymentMethod, voucher?.code]);
 
     return (
         <main className="checkout-page">
@@ -390,7 +393,7 @@ export default function CheckoutPage() {
                                 </button>
                             </div>}
 
-                            <CheckoutProductList items={checkoutItems} isLoading={isLoading} />
+                            <CheckoutProductList items={checkoutItems} quote={quote} isLoading={isLoading} />
                             <ShippingInfo
                                 address={selectedAddress}
                                 deliveryNote={deliveryNote}
@@ -406,29 +409,31 @@ export default function CheckoutPage() {
                             />
                         </section>
                         <div>
-                        {new Set(checkoutItems.map(item => item.factoryName)).size > 1 && <div role="alert" className="alert alert-warning small">
-                            Mỗi đơn gồm sản phẩm của một xưởng. <Link to={ROUTES.CART}>Quay lại giỏ hàng</Link> và chọn sản phẩm của xưởng muốn đặt trước.
-                        </div>}
-                        <div className="bg-white rounded-3 p-3 mb-3">
+                        {quote && quote.factories.length > 1 && <p role="status" className="small text-secondary mb-3">
+                            Sản phẩm sẽ được tách thành {quote.factories.length} đơn theo xưởng, giao hàng và xử lý hủy riêng.
+                            {selectedPaymentMethod === "vnpay" && " Bạn chỉ cần thanh toán VNPay một lần cho các đơn này."}
+                        </p>}
+                        <div className="bg-white rounded-3 p-3 mb-3 border">
                             <label htmlFor="checkout-voucher" className="form-label small">Mã giảm giá</label>
                             <div className="d-flex gap-2"><input id="checkout-voucher" className="form-control" value={voucherCode}
                                 maxLength={32} disabled={checkingVoucher || isSubmitting}
                                 onChange={event => { setVoucherCode(event.target.value); setVoucher(null); }} />
-                                <button type="button" className="btn btn-outline-primary" disabled={!voucherCode.trim() || checkingVoucher || isSubmitting || !checkoutItems.length}
+                                <button type="button" className="btn btn-outline-primary account-button text-nowrap" disabled={!voucherCode.trim() || checkingVoucher || isSubmitting || !checkoutItems.length}
                                     onClick={() => { void checkVoucher(); }}>Áp dụng</button></div>
                             {voucher && <small className="text-success">Đã áp dụng {voucher.code}</small>}
                         </div>
                         <CheckoutSummary
-                            discount={voucher?.discount ?? 0}
+                            quote={quote}
+                            discount={quote?.discountAmount ?? 0}
                             items={checkoutItems}
                             shippingFee={selectedAddress && checkoutItems.length > 0 ? shippingFee : 0}
                             isLoading={isLoading}
-                            isShippingFeeLoading={Boolean(selectedAddress) && checkoutItems.length > 0 && (isShippingFeeLoading || (shippingFee <= 0 && !shippingFeeError))}
+                            isShippingFeeLoading={Boolean(selectedAddress) && checkoutItems.length > 0 && (isShippingFeeLoading || (!quote && !shippingFeeError))}
                             shippingFeeError={selectedAddress && checkoutItems.length > 0 ? shippingFeeError : ""}
                             isSubmitting={isSubmitting || recoveryRequired}
                             hasAddress={Boolean(selectedAddress)}
                             paymentMethod={selectedPaymentMethod}
-                            paymentUnavailable={checkingVoucher || new Set(checkoutItems.map(item => item.factoryName)).size > 1 || selectedPaymentMethod === "vnpay" && !vnpayAvailability.available}
+                            paymentUnavailable={checkingVoucher || selectedPaymentMethod === "vnpay" && !vnpayAvailability.available}
                             onContinue={handleContinue}
                         />
                         </div>
@@ -437,7 +442,8 @@ export default function CheckoutPage() {
             </div>
             <CodConfirmationModal
                 show={showCodConfirmation}
-                total={checkoutItems.reduce((total, item) => total + item.price * item.quantity, 0) + shippingFee - (voucher?.discount ?? 0)}
+                total={quote?.totalPrice ?? 0}
+                orderCount={quote?.factories.length ?? 1}
                 isSubmitting={isSubmitting}
                 errorMessage={errorMessage}
                 onCancel={handleCancelConfirmation}

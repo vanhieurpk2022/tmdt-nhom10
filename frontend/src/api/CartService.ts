@@ -8,6 +8,7 @@ export interface CartItemResponse {
     productName: string;
     description: string | null;
     factoryName: string | null;
+    factoryId?: number | null;
     thumbnailUrl: string | null;
     price: number | null;
     quantity: number;

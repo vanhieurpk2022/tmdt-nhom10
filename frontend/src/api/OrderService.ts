@@ -34,6 +34,7 @@ export interface OrderItemResponse {
     productName: string;
     factoryName: string | null;
     thumbnailUrl: string | null;
+    imageUrls?: string[];
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -56,6 +57,28 @@ export interface OrderResponse {
     cancelReason: CancelReason | null;
     cancelledAt: string | null;
     cancellationNote: string | null;
+    checkoutGroupId?: number | null;
+    factoryId?: number | null;
+    factoryName?: string | null;
+    discountAmount?: number;
+}
+
+export interface CheckoutTotals {
+    subtotalPrice: number;
+    shippingFee: number;
+    discountAmount: number;
+    totalPrice: number;
+}
+
+export interface CheckoutQuote extends CheckoutTotals {
+    factories: (CheckoutTotals & { factoryId: number; factoryName: string; cartItemIds: number[] })[];
+}
+
+export interface CheckoutResponse extends CheckoutTotals {
+    id: number;
+    paymentMethod: PaymentMethod;
+    createdAt: string;
+    orders: OrderResponse[];
 }
 
 export interface PaymentResponse {
@@ -63,6 +86,7 @@ export interface PaymentResponse {
     txnRef: string;
     paymentUrl: string | null;
     expiresAt: string;
+    checkout?: CheckoutResponse | null;
 }
 
 export interface PaymentAvailability {
@@ -79,6 +103,8 @@ export interface PaymentStatusResponse {
     needsReview: boolean;
     reservationExpiresAt: string;
     txnRef: string | null;
+    checkoutGroupId?: number | null;
+    amountVnd?: number;
 }
 
 export interface OrderHistorySummary {
@@ -160,6 +186,7 @@ export function toCartItemsFromOrder(order: OrderResponse): CartItem[] {
         quantity: item.quantity,
         selected: true,
         image: item.thumbnailUrl || fallbackCartImage,
+        imageUrls: item.imageUrls,
         inStock: true,
         stockQuantity: item.quantity,
         stockStatus: "Còn hàng",
@@ -167,6 +194,14 @@ export function toCartItemsFromOrder(order: OrderResponse): CartItem[] {
 }
 
 export const orderService = {
+    quote: async (request: CreateOrderRequest): Promise<CheckoutQuote> => {
+        const res = await api.post<ApiResponse<CheckoutQuote>>("/orders/quote", request);
+        return res.data.data;
+    },
+    getCheckout: async (id: number): Promise<CheckoutResponse> => {
+        const res = await api.get<ApiResponse<CheckoutResponse>>(`/orders/groups/${id}`);
+        return res.data.data;
+    },
     previewVoucher: async (code: string, selection: Pick<CreateOrderRequest, 'buyNow' | 'cartItemIds'>): Promise<number> => {
         const res = await api.post<ApiResponse<{ discount: number }>>("/vouchers/preview", { code, ...selection });
         return res.data.data.discount;

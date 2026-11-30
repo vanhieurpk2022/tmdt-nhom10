@@ -1,4 +1,4 @@
-import type { CartItem } from "../../data/cartData";
+import { fallbackCartImage, type CartItem } from "../../data/cartData";
 
 interface OrderProductListProps {
     items: CartItem[];
@@ -21,7 +21,13 @@ export default function OrderProductList({ items }: OrderProductListProps) {
             <div className="order-success-product-list d-flex flex-column">
                 {items.map((item) => (
                     <article className="order-success-product-row" key={item.id}>
-                        <img src={item.image} alt={item.name} />
+                        <img src={item.image} alt={item.name} onError={(event) => {
+                            const image = event.currentTarget;
+                            const sources = [...new Set([item.image, ...(item.imageUrls ?? []), fallbackCartImage])];
+                            const current = sources.indexOf(image.getAttribute("src") ?? "");
+                            const next = sources[current + 1];
+                            if (current >= 0 && next) image.src = next;
+                        }} />
                         <div>
                             <h3>{item.name}</h3>
                             <p>{item.variant} · Số lượng: {item.quantity}</p>

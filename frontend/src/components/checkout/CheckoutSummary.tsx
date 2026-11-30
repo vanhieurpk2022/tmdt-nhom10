@@ -1,8 +1,10 @@
 import type { CartItem } from "../../data/cartData";
 import type { PaymentMethod } from "../../data/checkoutData";
+import type { CheckoutQuote } from "../../api/OrderService";
 
 interface CheckoutSummaryProps {
     items: CartItem[];
+    quote?: CheckoutQuote | null;
     shippingFee: number;
     discount?: number;
     isLoading?: boolean;
@@ -23,6 +25,7 @@ function formatPrice(price: number) {
 
 export default function CheckoutSummary({
     items,
+    quote,
     shippingFee,
     discount = 0,
     isLoading = false,
@@ -34,8 +37,8 @@ export default function CheckoutSummary({
     paymentUnavailable = false,
     onContinue,
 }: CheckoutSummaryProps) {
-    const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0);
-    const total = subtotal + shippingFee - discount;
+    const subtotal = quote?.subtotalPrice ?? items.reduce((total, item) => total + item.price * item.quantity, 0);
+    const total = quote?.totalPrice ?? subtotal + shippingFee - discount;
     const isDisabled = isLoading || isShippingFeeLoading || isSubmitting || paymentUnavailable || items.length === 0 || !hasAddress || Boolean(shippingFeeError);
 
     return (
@@ -46,7 +49,14 @@ export default function CheckoutSummary({
             </div>
 
             <div className="checkout-summary-products">
-                {items.length > 0 ? (
+                {quote && quote.factories.length > 1 ? quote.factories.map(part => (
+                    <div className="checkout-summary-line" key={part.factoryId}>
+                        <div><p>{part.factoryName}</p>
+                            <small>Vận chuyển: {formatPrice(part.shippingFee)}{part.discountAmount > 0 && ` · Giảm: ${formatPrice(part.discountAmount)}`}</small>
+                        </div>
+                        <strong>{formatPrice(part.totalPrice)}</strong>
+                    </div>
+                )) : items.length > 0 ? (
                     items.map((item) => (
                         <div className="checkout-summary-line" key={item.id}>
                             <div>

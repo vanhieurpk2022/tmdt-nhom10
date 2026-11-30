@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.time.Instant;
-import java.util.Objects;
+import java.util.Comparator;
 import java.util.stream.Stream;
 
 @Service
@@ -172,18 +172,20 @@ public class OrderService {
 
     private OrderItemResponse toItemResponse(OrderItem item) {
         Product product = item.getProduct();
+        List<String> images = getImageUrls(product);
         double lineTotal = item.getUnitPrice() * item.getQuantity();
         return new OrderItemResponse(
                 item.getId(),
                 product.getId(),
                 product.getName(),
                 product.getFactory() != null ? product.getFactory().getName() : null,
-                getThumbnailUrl(product),
+                images.isEmpty() ? null : images.getFirst(),
                 item.getQuantity(),
                 item.getUnitPrice(),
                 lineTotal,
                 item.getProductMil() == null ? null : item.getProductMil().getId(),
-                item.getProductMil() == null ? null : item.getProductMil().getMil()
+                item.getProductMil() == null ? null : item.getProductMil().getMil(),
+                images
         );
     }
 
@@ -200,15 +202,15 @@ public class OrderService {
         return note == null || note.isBlank() ? null : note.trim();
     }
 
-    private String getThumbnailUrl(Product product) {
+    private List<String> getImageUrls(Product product) {
         if (product.getProductImages() == null || product.getProductImages().isEmpty()) {
-            return null;
+            return List.of();
         }
         return product.getProductImages().stream()
+                .sorted(Comparator.comparing(ProductImage::isThumbnail).reversed())
                 .map(ProductImage::getImageUrl)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+                .filter(url -> url != null && !url.isBlank())
+                .distinct().toList();
     }
 
     private double valueOrZero(Double value) {

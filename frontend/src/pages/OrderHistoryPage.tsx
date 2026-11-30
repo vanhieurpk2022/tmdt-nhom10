@@ -65,6 +65,7 @@ export default function OrderHistoryPage() {
 function toHistoryItem(order: OrderResponse): OrderHistoryItem {
     return {
         id: String(order.id), code: formatOrderCode(order.id), createdAt: new Date(order.createdAt).toLocaleString("vi-VN"),
+        factoryName: order.factoryName, checkoutGroupId: order.checkoutGroupId,
         status: order.status === "CANCELLED" || order.status === "REFUNDED" || order.status === "RETURNED" ? "cancelled"
             : order.status === "DELIVERED" ? "completed" : ["SHIPPED", "DELIVERING"].includes(order.status) ? "shipping" : "processing",
         paymentMethod: getPaymentMethodLabel(order.paymentMethod),
