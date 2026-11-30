@@ -362,3 +362,5 @@
 @media (max-width: 359.98px) {
     .products-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.products-search-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; color: #475569; font-size: 14px; }
+.products-search-summary strong { overflow-wrap: anywhere; }

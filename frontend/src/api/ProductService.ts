@@ -39,6 +39,7 @@ export interface FilterMeta {
 }
 
 export interface ProductFilterParams {
+    keyword?: string;
     categoryIds?: number[];
     factoryIds?: number[];
     minPrice?: number;
@@ -102,8 +103,9 @@ export const productService = {
     },
 
     /** Lọc danh sách sản phẩm có phân trang theo tiêu chí */
-    filterProducts: async (params: ProductFilterParams): Promise<ProductPage> => {
+    filterProducts: async (params: ProductFilterParams, signal?: AbortSignal): Promise<ProductPage> => {
         const res = await api.get<ApiResponse<ProductPage>>("/products/filter", {
+            signal,
             params: {
                 ...params,
             },

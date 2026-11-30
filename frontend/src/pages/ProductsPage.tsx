@@ -52,6 +52,7 @@ const getScrollKey = (search: string) => `products_scroll_${search}`;
 export default function ProductsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const factoryParam = searchParams.get("factoryId") || searchParams.get("factoryIds");
+    const keyword = searchParams.get("q")?.trim() || "";
     const pageParam = searchParams.get("page");
     const currentPage = Math.max(0, (Number(pageParam) || 1) - 1);
     const sort = PRODUCT_SORT_OPTIONS.find((option) => option.value === searchParams.get("sort"))?.value ?? "popular";
@@ -114,6 +115,7 @@ export default function ProductsPage() {
     const [totalPages, setTotalPages] = useState(() => cachedData?.totalPages || 0);
     const [loading, setLoading] = useState(false);
     const productRequestId = useRef(0);
+    const previousKeyword = useRef(keyword);
 
     // Lưu vị trí cuộn theo từng URL query / trang
     useEffect(() => {
@@ -143,14 +145,24 @@ export default function ProductsPage() {
         }
     }, [scrollKey, products.length]);
 
-    // Cập nhật selectedFactories khi URL query param thay đổi từ bên ngoài (ví dụ bấm từ trang chủ)
+    // Tìm từ khóa mới ở header bắt đầu lại trên danh mục, không giữ bộ lọc cũ gây thiếu kết quả.
     useEffect(() => {
+        const newSearch = keyword !== previousKeyword.current && keyword.length > 0;
+        previousKeyword.current = keyword;
         const next = factoryParam
             ? factoryParam.split(",").map((id) => Number(id.trim())).filter((id) => !isNaN(id) && id > 0)
             : [];
         setSelectedFactories(next);
-        setApplied(previous => ({ ...previous, selectedFactories: next }));
-    }, [factoryParam]);
+        if (newSearch) {
+            setSelectedCategories([]);
+            setPriceRange({ min: "", max: "" });
+            setPricePreset("");
+            setMinRating(undefined);
+            setApplied({ selectedCategories: [], selectedFactories: next, priceRange: { min: "", max: "" }, pricePreset: "", minRating: undefined });
+        } else {
+            setApplied(previous => ({ ...previous, selectedFactories: next }));
+        }
+    }, [factoryParam, keyword]);
 
     // Tải lại bộ lọc khi quay về tab để nhận các xưởng mới được thêm.
     useEffect(() => {
@@ -200,6 +212,7 @@ export default function ProductsPage() {
             const factoriesToUse = selectedFactories;
 
             const params: ProductFilterParams = {
+                keyword: keyword || undefined,
                 categoryIds: selectedCategories.length ? selectedCategories : undefined,
                 factoryIds: factoriesToUse.length ? factoriesToUse : undefined,
                 minPrice,
@@ -228,7 +241,7 @@ export default function ProductsPage() {
         } finally {
             if (requestId === productRequestId.current) setLoading(false);
         }
-    }, [applied, sort, cacheKey]);
+    }, [applied, sort, cacheKey, keyword]);
 
     // Tự động fetch lại khi currentPage, sort hoặc factoryParam thay đổi
     useEffect(() => {
@@ -405,6 +418,14 @@ export default function ProductsPage() {
 
                     {/* Danh sách sản phẩm */}
                     <section className="products-results" aria-label="Danh sách sản phẩm">
+                        {keyword && <div className="products-search-summary">
+                            <span>Kết quả cho <strong>“{keyword}”</strong></span>
+                            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setSearchParams(previous => {
+                                const next = new URLSearchParams(previous);
+                                next.delete("q"); next.delete("page");
+                                return next;
+                            })}>Xóa từ khóa</button>
+                        </div>}
                         {/* Sort & count */}
                         <div className="products-toolbar">
                             <p className="products-result-count" role="status">

@@ -211,6 +211,24 @@ public class ProductService {
         return ProductPublication.publicProducts().and((root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            // Tìm trên toàn bộ sản phẩm trước khi đếm và phân trang, không lọc trên một trang mẫu.
+            if (!req.keyword().isBlank()) {
+                String normalized = java.text.Normalizer.normalize(req.keyword(), java.text.Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replace('đ', 'd');
+                var factory = root.join("factory", JoinType.LEFT);
+                var category = root.join("category", JoinType.LEFT);
+                List<Expression<String>> fields = List.of(root.get("name"), root.get("description"),
+                        factory.get("name"), category.get("name"));
+                List<Expression<String>> searchable = fields.stream()
+                        .map(field -> cb.function("replace", String.class, cb.lower(cb.coalesce(field, "")),
+                                cb.literal("đ"), cb.literal("d"))).toList();
+                for (String word : normalized.split("\\s+")) {
+                    String pattern = "%" + word.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+                    Predicate[] matches = searchable.stream().map(field -> cb.like(field, pattern, '!')).toArray(Predicate[]::new);
+                    predicates.add(cb.or(matches));
+                }
+            }
+
             // Lọc theo danh mục
             if (req.categoryIds() != null && !req.categoryIds().isEmpty()) {
                 predicates.add(root.get("category").get("id").in(req.categoryIds()));

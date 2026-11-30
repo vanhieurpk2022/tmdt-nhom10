@@ -64,6 +64,7 @@ public class ProductController {
      */
     @GetMapping("/filter")
     public ApiResponse<ProductPageResponse> filter(
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) List<Long> categoryIds,
             @RequestParam(required = false) List<Long> factoryIds,
             @RequestParam(required = false) Double minPrice,
@@ -74,7 +75,7 @@ public class ProductController {
             @RequestParam(defaultValue = "12") int size
     ) {
         ProductFilterRequest req = new ProductFilterRequest(
-                categoryIds, factoryIds, minPrice, maxPrice, minRating, sort, Math.max(0, Math.min(page, 100000)), Math.max(1, Math.min(size, 60))
+                keyword, categoryIds, factoryIds, minPrice, maxPrice, minRating, sort, Math.max(0, Math.min(page, 100000)), Math.max(1, Math.min(size, 50))
         );
         return new ApiResponse<>(200, "Lấy danh sách sản phẩm thành công", productService.filterProducts(req));
     }
