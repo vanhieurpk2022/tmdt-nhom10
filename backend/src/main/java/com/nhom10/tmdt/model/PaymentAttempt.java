@@ -15,6 +15,8 @@ public class PaymentAttempt {
     private Long id;
     @Column(name = "order_id", nullable = false, updatable = false)
     private Long orderId;
+    @Column(name = "checkout_group_id", updatable = false)
+    private Long checkoutGroupId;
     @Column(nullable = false, updatable = false, length = 16)
     private String provider;
     @Column(name = "merchant_code", nullable = false, updatable = false, length = 8)

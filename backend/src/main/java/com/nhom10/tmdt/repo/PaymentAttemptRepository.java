@@ -11,7 +11,13 @@ import java.util.*;
 @RepositoryRestResource(exported = false)
 public interface PaymentAttemptRepository extends JpaRepository<PaymentAttempt, Long> {
     Optional<PaymentAttempt> findByTxnRef(String txnRef);
+    @Query("""
+        select a from PaymentAttempt a where (a.checkoutGroupId is null and a.orderId = :orderId)
+          or exists (select p.id from PaymentAllocation p where p.attemptId = a.id and p.orderId = :orderId)
+        order by a.id desc
+        """)
     List<PaymentAttempt> findByOrderIdOrderByIdDesc(Long orderId);
+    List<PaymentAttempt> findByCheckoutGroupIdOrderByIdDesc(Long checkoutGroupId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from PaymentAttempt a where a.id = :id")
     Optional<PaymentAttempt> lockById(Long id);

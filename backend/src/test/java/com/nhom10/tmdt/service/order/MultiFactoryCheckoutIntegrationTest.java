@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(properties = {
     "spring.datasource.url=${OILIA_TEST_DATABASE_URL}", "spring.datasource.username=oilia", "spring.datasource.password=123456",
     "spring.jpa.show-sql=false", "logging.level.root=ERROR", "logging.level.org.hibernate.SQL=OFF", "debug=false",
-    "vnpay.enabled=false", "jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "vnpay.enabled=false", "vnpay.tmn-code=MFTEST01", "jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "cloudinary.cloud-name=test", "cloudinary.api-key=test", "cloudinary.api-secret=test",
     "spring.mail.username=test@checkout.test", "spring.mail.password=test", "logging.level.com.nhom10.tmdt=ERROR"
 })
@@ -38,17 +38,25 @@ class MultiFactoryCheckoutIntegrationTest {
     @Autowired OrderRepository orderRows;
     @Autowired EntityManager entityManager;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired VnPayPaymentService payments;
+    @Autowired PaymentAttemptRepository attempts;
+    @Autowired PaymentAllocationRepository allocations;
+    @MockitoBean VnPayGatewayProvider gateways;
     @MockitoBean ShippingFeeService shipping;
     @MockitoBean PaymentJobs jobs;
     @MockitoSpyBean InventoryReservationService inventory;
 
     record Fixture(String email, Long userId, Long addressId, List<Long> cartIds, List<Long> variantIds, List<Integer> stocks) {
         CreateOrderRequest request(String voucher) { return new CreateOrderRequest(addressId, cartIds, PaymentMethod.COD, null, null, voucher); }
+        CreateOrderRequest vnpay() { return new CreateOrderRequest(addressId, cartIds, PaymentMethod.VNPAY, null, null, null); }
     }
     <T> T tx(Supplier<T> action) { return new TransactionTemplate(transactions).execute(status -> action.get()); }
 
     @BeforeEach void mockShipping() {
         reset(inventory);
+        when(gateways.gateway()).thenReturn(new VnPayGateway("MFTEST01", "test-secret",
+            java.net.URI.create("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"),
+            java.net.URI.create("http://localhost:8080/payments/vnpay/return"), java.time.Clock.systemUTC()));
         when(shipping.calculateFee(any(), anyList(), anyDouble())).thenAnswer(call -> {
             List<CartItem> items = call.getArgument(1);
             return items.getFirst().getProduct().getFactory().getId() == 1L ? 10000 : 20000;
@@ -133,5 +141,58 @@ class MultiFactoryCheckoutIntegrationTest {
         var quote = pricing.preview(fixture.email(),fixture.request(voucher.getCode()));
         assertEquals(10001,quote.factories().stream().filter(part -> part.factoryId()==1L).findFirst().orElseThrow().discountAmount());
         assertEquals(0,quote.factories().stream().filter(part -> part.factoryId()!=1L).findFirst().orElseThrow().discountAmount());
+    }
+    VnPayGateway.Callback callback(PaymentResponse response, String code, String status) {
+        return new VnPayGateway.Callback(response.txnRef(), "MFTEST01", response.checkout() == null
+            ? (long) response.order().totalPrice() : response.checkout().totalPrice(), code, status,
+            Long.toString(System.nanoTime() % 1_000_000_000_000_000L), "NCB", "20261130100000");
+    }
+    @Test void capturesGroupOnceAndKeepsOneAllocationPerFactory() {
+        Fixture fixture = fixture(); String key = UUID.randomUUID().toString();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),key,"127.0.0.1");
+        assertEquals(2,response.checkout().orders().size());
+        assertTrue(response.paymentUrl().contains("vnp_Amount=" + response.checkout().totalPrice() * 100));
+        assertEquals(response.txnRef(),payments.checkout(fixture.email(),fixture.vnpay(),key,"127.0.0.1").txnRef());
+        var callback = callback(response,"00","00");
+        assertEquals("00",payments.apply(callback)); assertEquals("02",payments.apply(callback));
+        var group = orders.getCheckout(fixture.email(),response.checkout().id());
+        assertTrue(group.orders().stream().allMatch(order -> order.paymentStatus()==PaymentStatus.PAID && order.status()==OrderStatus.PENDING));
+        var attempt = attempts.findByTxnRef(response.txnRef()).orElseThrow();
+        assertEquals(group.totalPrice(),allocations.findByAttemptIdOrderByOrderIdAsc(attempt.getId()).stream().mapToLong(PaymentAllocation::getAmountVnd).sum());
+        assertEquals(1,attempts.findByCheckoutGroupIdOrderByIdDesc(group.id()).size());
+        assertEquals(PaymentStatus.PAID,payments.status(fixture.email(),group.orders().getLast().id(),null).paymentStatus());
+        for(int i=0;i<2;i++) assertEquals(fixture.stocks().get(i)-1,stock(fixture.variantIds().get(i)));
+        assertThrows(ResponseStatusException.class, () -> payments.status("another@checkout.test",null,response.txnRef()));
+    }
+    @Test void failedGroupPaymentCanRetryFromEitherChildWithoutDuplicateAttempt() {
+        Fixture fixture = fixture();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+        assertEquals("00",payments.apply(callback(response,"24","02")));
+        assertEquals(PaymentStatus.FAILED,payments.status(fixture.email(),null,response.txnRef()).paymentStatus());
+        String key = UUID.randomUUID().toString();
+        var retry = payments.retry(fixture.email(),response.checkout().orders().getLast().id(),key,"127.0.0.1");
+        assertNotEquals(response.txnRef(),retry.txnRef());
+        assertEquals(retry.txnRef(),payments.retry(fixture.email(),response.order().id(),key,"127.0.0.1").txnRef());
+        assertEquals("00",payments.apply(callback(retry,"00","00")));
+        assertEquals(2,attempts.findByCheckoutGroupIdOrderByIdDesc(response.checkout().id()).size());
+    }
+    @Test void mismatchedAmountDoesNotPayOrdersAndUnknownResultBlocksRetry() {
+        Fixture fixture = fixture();
+        var response = payments.checkout(fixture.email(),fixture.vnpay(),UUID.randomUUID().toString(),"127.0.0.1");
+        var valid = callback(response,"00","00");
+        assertEquals("04",payments.apply(new VnPayGateway.Callback(valid.txnRef(),valid.merchantCode(),valid.amountVnd()+1,
+            "00","00",valid.transactionNo(),valid.bankCode(),valid.payDate())));
+        assertTrue(orders.getCheckout(fixture.email(),response.checkout().id()).orders().stream().allMatch(order -> order.status()==OrderStatus.PENDING_PAYMENT));
+        assertEquals("00",payments.apply(callback(response,"99","99")));
+        assertFalse(payments.status(fixture.email(),null,response.txnRef()).canRetry());
+        assertThrows(ResponseStatusException.class, () -> payments.retry(fixture.email(),response.order().id(),UUID.randomUUID().toString(),"127.0.0.1"));
+    }
+    @Test void singleFactoryPaymentKeepsLegacyResponseAndRetryBehavior() {
+        Fixture fixture = fixture();
+        var request = new CreateOrderRequest(fixture.addressId(),List.of(fixture.cartIds().getFirst()),PaymentMethod.VNPAY,null,null,null);
+        var response = payments.checkout(fixture.email(),request,UUID.randomUUID().toString(),"127.0.0.1");
+        assertNull(response.checkout()); assertNull(response.order().checkoutGroupId());
+        assertEquals("00",payments.apply(callback(response,"00","00")));
+        assertEquals(PaymentStatus.PAID,payments.status(fixture.email(),null,response.txnRef()).paymentStatus());
     }
 }

@@ -80,9 +80,6 @@ public class OrderService {
                              String fingerprint, Instant holdUntil) {
         var prepared = checkoutPricing.reserve(email, request);
         var quote = prepared.quote();
-        if (prepared.parts().size() > 1 && request.paymentMethod() == PaymentMethod.VNPAY) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thanh toán VNPay nhiều xưởng chưa được hỗ trợ");
-        }
         CheckoutGroup group = prepared.parts().size() > 1 ? checkoutGroups.saveAndFlush(CheckoutGroup.builder()
             .user(prepared.address().getUser()).checkoutKey(checkoutKey).checkoutFingerprint(fingerprint)
             .paymentMethod(request.paymentMethod()).subtotalVnd(quote.subtotalPrice()).shippingVnd(quote.shippingFee())

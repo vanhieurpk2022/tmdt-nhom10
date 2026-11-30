@@ -92,7 +92,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             """)
     double totalSpent(String email);
 
-    @Query("select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a where a.orderId = o.id and a.status = 'NEEDS_REVIEW') order by o.id")
+    @Query("""
+        select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT
+          and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a
+            where a.status = 'NEEDS_REVIEW' and (a.orderId = o.id or exists
+              (select p.id from PaymentAllocation p where p.attemptId = a.id and p.orderId = o.id))) order by o.id
+        """)
     List<Long> findExpiredIds(Instant now, Pageable pageable);
 
     /**
