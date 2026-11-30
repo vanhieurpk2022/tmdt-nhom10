@@ -64,6 +64,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     Optional<Order> findByUserEmailAndCheckoutKey(String email, String checkoutKey);
 
+    List<Order> findByCheckoutGroupIdOrderByIdAsc(Long checkoutGroupId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.checkoutGroup.id = :groupId order by o.id")
+    List<Order> lockCheckoutGroup(Long groupId);
+
     @Query("select o.status as status, count(o) as total from Order o where o.user.email = :email group by o.status")
     List<StatusCount> countStatuses(String email);
 

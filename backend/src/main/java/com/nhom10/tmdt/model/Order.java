@@ -29,6 +29,16 @@ public class Order {
     @EqualsAndHashCode.Include
     private Long id;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "checkout_group_id", updatable = false)
+    @ToString.Exclude
+    private CheckoutGroup checkoutGroup;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "factory_id", updatable = false)
+    @ToString.Exclude
+    private Factory factory;
+
     @Column(name = "payable_amount_vnd", updatable = false)
     private Long payableAmountVnd;
 
