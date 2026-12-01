@@ -1,3 +1,6 @@
+import AdminWorkspace from "../components/admin/AdminWorkspace";
+import { OrderStatusBadge } from "../utils/orderBadges";
+import { toApiError } from "../utils/apiError";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -15,9 +18,8 @@ import {
     faBoxesStacked,
 } from "@fortawesome/free-solid-svg-icons";
 
-import SidebarAdmin from "../components/admin/dashboard/SideBarAdmin";
-import { useAdminSidebar } from "../api/AdminSidebarContext";
 import { ROUTES } from "../routes/routes";
+import Breadcrumb from "../components/layout/Breadcrumb";
 import { OrderStatus } from "../enums/OrderStatus";
 import { getPaymentStatusLabel } from "../api/OrderService";
 import { ProductType } from "../enums/ProductType";
@@ -30,60 +32,6 @@ import {
 } from "../api/AdminOrderService";
 import AdminOrderDetailModal from "../components/admin/order/AdminOrderDetailModal";
 import "../css/pages/user-admin.css";
-
-export const OrderStatusBadge: Record<OrderStatus, { label: string; badge: string }> = {
-    [OrderStatus.PENDING_PAYMENT]: {
-        label: "Chờ thanh toán",
-        badge: "bg-warning-subtle text-warning-emphasis",
-    },
-    [OrderStatus.PENDING]: {
-        label: "Chờ xác nhận",
-        badge: "bg-warning-subtle text-warning-emphasis",
-    },
-    [OrderStatus.CONFIRMED]: {
-        label: "Đã xác nhận",
-        badge: "bg-primary-subtle text-primary-emphasis",
-    },
-    [OrderStatus.PROCESSING]: {
-        label: "Đang đóng gói",
-        badge: "bg-info-subtle text-info-emphasis",
-    },
-    [OrderStatus.DELIVERING]: {
-        label: "Đang giao hàng",
-        badge: "bg-primary-subtle text-primary-emphasis",
-    },
-    [OrderStatus.SHIPPED]: {
-        label: "Đã gửi hàng",
-        badge: "bg-info-subtle text-info-emphasis",
-    },
-    [OrderStatus.DELIVERED]: {
-        label: "Đã giao thành công",
-        badge: "bg-success-subtle text-success-emphasis",
-    },
-    [OrderStatus.CANCELLED]: {
-        label: "Đã hủy đơn",
-        badge: "bg-danger-subtle text-danger-emphasis",
-    },
-    [OrderStatus.RETURNED]: {
-        label: "Đã trả hàng",
-        badge: "bg-secondary-subtle text-secondary-emphasis",
-    },
-    [OrderStatus.REFUNDED]: {
-        label: "Đã hoàn tiền",
-        badge: "bg-dark-subtle text-dark-emphasis",
-    },
-};
-
-export const ProductTypeBadge: Record<ProductType, { label: string; badge: string }> = {
-    [ProductType.CUSTOM]: {
-        label: "Phối hương",
-        badge: "bg-purple-subtle text-purple-emphasis",
-    },
-    [ProductType.NORMAL]: {
-        label: "Tiêu chuẩn",
-        badge: "bg-primary-subtle text-primary-emphasis",
-    },
-};
 
 const getInitials = (name?: string) => {
     if (!name || !name.trim()) return "KH";
@@ -116,7 +64,6 @@ const statusPillClass = (status: OrderStatus) => {
 };
 
 export default function AdminOrder() {
-    const { isCollapsed: isSidebarCollapsed } = useAdminSidebar();
 
     // Data states
     const [orders, setOrders] = useState<AdminOrderListItem[]>([]);
@@ -167,7 +114,8 @@ export default function AdminOrder() {
             setOrders(res.content || []);
             setTotalPages(res.totalPages || 1);
             setTotalElements(res.totalElements || 0);
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             console.error("Lỗi khi tải danh sách đơn hàng:", err);
             setError(err?.response?.data?.message || "Không thể tải danh sách đơn hàng từ máy chủ.");
         } finally {
@@ -199,7 +147,8 @@ export default function AdminOrder() {
         try {
             const detail = await AdminOrderService.getOrderDetail(id);
             setDetailOrder(detail);
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             console.error("Lỗi xem chi tiết đơn hàng:", err);
             showToast(err?.response?.data?.message || "Không thể lấy chi tiết đơn hàng.", "danger");
         } finally {
@@ -302,24 +251,10 @@ export default function AdminOrder() {
     };
 
     return (
-        <div className="d-flex min-vh-100 w-100 admin-customer-page">
-            {/* Sidebar */}
-            <aside
-                className="flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{
-                    width: isSidebarCollapsed ? "72px" : "250px",
-                    minWidth: isSidebarCollapsed ? "72px" : "250px",
-                    height: "100vh",
-                    zIndex: 1000,
-                    backgroundColor: "var(--color-bg-dark, #111827)",
-                    transition: "width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                }}
-            >
-                <SidebarAdmin isOrder={true} />
-            </aside>
+        <AdminWorkspace active="order">
 
             {/* Main Content Area */}
-            <div className="flex-grow-1 p-3 p-lg-4 overflow-x-auto" style={{ minWidth: 0 }}>
+            <div className="flex-grow-1 p-3 p-lg-4" style={{ minWidth: 0 }}>
                 {/* Toast Notification */}
                 {toastMessage && (
                     <div
@@ -340,16 +275,14 @@ export default function AdminOrder() {
                 )}
 
                 {/* Breadcrumb & Header */}
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
-                        <div className="admin-breadcrumb">
-                            <span>Quản trị hệ thống</span>
-                            <span className="crumb-sep">›</span>
-                            <span>Vận hành lõi</span>
-                            <span className="crumb-sep">›</span>
-                            <span className="active-crumb">Quản lý đơn hàng</span>
-                        </div>
-                        <h1 className="h4 fw-bold text-dark mb-0">Quản lý Đơn đặt hàng</h1>
+                        <Breadcrumb className="mb-1" items={[
+                            { label: "Quản trị hệ thống" },
+                            { label: "Vận hành lõi" },
+                            { label: "Quản lý đơn hàng" },
+                        ]} />
+                        <h1 className="h4 fw-bold text-dark mb-0">Đơn hàng &amp; tranh chấp</h1>
                     </div>
 
                     <div className="d-flex flex-wrap gap-2">
@@ -402,10 +335,10 @@ export default function AdminOrder() {
                 {/* ── 4 THẺ METRICS (Bố cục chuẩn) ── */}
                 <div className="row g-3 mb-4">
                     {/* Thẻ 1: Tổng đơn hàng */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">TỔNG ĐƠN HÀNG</span>
+                                <span className="metric-card-label">Tổng đơn hàng</span>
                                 <span className="metric-card-icon blue">
                                     <FontAwesomeIcon icon={faBagShopping} />
                                 </span>
@@ -421,10 +354,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 2: Chờ xác nhận */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">CHỜ XÁC NHẬN</span>
+                                <span className="metric-card-label">Chờ xác nhận</span>
                                 <span className="metric-card-icon amber">
                                     <FontAwesomeIcon icon={faClock} />
                                 </span>
@@ -440,10 +373,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 3: Đang vận chuyển */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">ĐANG GIAO HÀNG</span>
+                                <span className="metric-card-label">Đang giao hàng</span>
                                 <span className="metric-card-icon purple">
                                     <FontAwesomeIcon icon={faTruckFast} />
                                 </span>
@@ -459,10 +392,10 @@ export default function AdminOrder() {
                     </div>
 
                     {/* Thẻ 4: Đã giao thành công */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">ĐÃ GIAO THÀNH CÔNG</span>
+                                <span className="metric-card-label">Đã giao thành công</span>
                                 <span className="metric-card-icon green">
                                     <FontAwesomeIcon icon={faCircleCheck} />
                                 </span>
@@ -577,8 +510,8 @@ export default function AdminOrder() {
 
                 {/* ── BẢNG DỮ LIỆU ĐƠN HÀNG ── */}
                 <div className="table-card">
-                    <div className="table-responsive">
-                        <table className="admin-order-table">
+                    <div className="admin-data-scroll">
+                        <table className="admin-order-table admin-data-table admin-actions-table admin-table-order">
                             <thead>
                                 <tr>
                                     <th style={{ width: "140px", minWidth: "130px" }}>Mã đơn &amp; Ngày tạo</th>
@@ -741,6 +674,6 @@ export default function AdminOrder() {
                 loading={loadingDetail}
                 onClose={() => setDetailOrder(null)}
             />
-        </div>
+        </AdminWorkspace>
     );
 }

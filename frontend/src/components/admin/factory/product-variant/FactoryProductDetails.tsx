@@ -1,14 +1,13 @@
 
-import VariantToolbar from "./VariantToolbar";
 import SideBarFactory from "../SideBarFactory";
 import { VariantHeader } from "./VariantHeader";
 import { useParams } from "react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createColumnHelper, useTable, type PaginationState } from "@tanstack/react-table";
 import { features } from "../../../table/features";
 import type { EditableVariant, FactoryProductEditRes, FactoryProductVariantItem } from "../../../../dto/factory/FactoryProductRes";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEye, faPenToSquare, faTag, faToggleOff, faToggleOn, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faPenToSquare, faToggleOff, faToggleOn, faTrash } from "@fortawesome/free-solid-svg-icons";
 import CustomBadge from "../../badge/CustomBadge";
 import { VariantTable } from "./VariantTable";
 import { FactoryServiceManager } from "../../../../api/factory/FactoryService";
@@ -16,6 +15,9 @@ import { formatVnd } from "../../../format/FormatMoney";
 import { ModalAddVariant } from "./ModalAddVariant";
 import { ProductType } from "../../../../enums/ProductType";
 import { CustomProductRecipeConfig } from "./CustomProductRecipeConfig";
+import { ProductStatus } from "../../../../enums/ProductStatus";
+import { useToastContext } from "../../../toasts/ToastContext";
+import axios from "axios";
 
 
 const columnHelper = createColumnHelper<typeof features, FactoryProductVariantItem>();
@@ -27,9 +29,11 @@ export function FactoryProductDetails() {
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingVariant, setEditingVariant] = useState<EditableVariant | null>(null);
+    const [publishing, setPublishing] = useState(false);
+    const { showToast } = useToastContext();
 
     const [productInfo, setProductInfo] = useState<FactoryProductEditRes | null>(null);
-    const [loadingInfo, setLoadingInfo] = useState(false);
+    const [, setLoadingInfo] = useState(false);
 
     const fetchProductInfo = useCallback(async () => {
         try {
@@ -56,6 +60,25 @@ export function FactoryProductDetails() {
     };
 
     const [variant, setVariant] = useState<FactoryProductVariantItem[]>([]);
+    const configuredVariants = variant.filter(v => v.isActive && v.mil > 0 && v.stockQuantity >= 0
+        && Number.isFinite(v.basePrice ?? v.price) && (v.basePrice ?? v.price) > 0);
+    const readyToPublish = configuredVariants.some(v => v.stockQuantity > 0);
+    const isPublished = productInfo?.status === ProductStatus.ACTIVE && configuredVariants.length > 0;
+    const publishProduct = async () => {
+        if (publishing || !readyToPublish) return;
+        try {
+            setPublishing(true);
+            await FactoryServiceManager.changeStatusOfProduct(productId, ProductStatus.ACTIVE);
+            await fetchProductInfo();
+            showToast("Đã mở bán", "Sản phẩm đã có thể hiển thị trên trang chủ và danh sách sản phẩm.", "success");
+        } catch (error) {
+            showToast("Chưa thể mở bán", axios.isAxiosError(error)
+                ? error.response?.data?.message ?? "Vui lòng thử lại."
+                : "Vui lòng thử lại.", "danger");
+        } finally {
+            setPublishing(false);
+        }
+    };
     const [pagination, setPagination] = useState<PaginationState>({
         pageIndex: 0,
         pageSize: 10,
@@ -67,27 +90,27 @@ export function FactoryProductDetails() {
             if (res.status === 200) {
                 setVariant(res.data);
             }
-        } catch (error) {
+        } catch {
             console.log("Lỗi getVariant");
         }
     }, [productId]);
 
     const handleActive = useCallback(async (id: number) => {
+        const target = variant.find(v => v.id === id);
+        if (!target) return;
         try {
-            await FactoryServiceManager.changeStatusProductMils(id);
-            setVariant(prev =>
-                prev.map(v => (v.id === id ? { ...v, isActive: !v.isActive } : v))
-            );
-        } catch (error) {
-            console.log("Lỗi active Variant");
+            await FactoryServiceManager.toggleStatusProductMil(productId, id, !target.isActive);
+            await getVariant();
+        } catch {
+            showToast("Lỗi", "Không đổi được trạng thái biến thể. Vui lòng thử lại.", "danger");
         }
-    }, []);
+    }, [variant, productId, getVariant, showToast]);
 
     const handleDelete = useCallback(async (id: number) => {
         try {
             await FactoryServiceManager.deleteProductMil(id);
             setVariant(prev => prev.filter(v => v.id !== id));
-        } catch (error) {
+        } catch {
             console.log("Lỗi Xóa Variant");
         }
     }, []);
@@ -96,9 +119,7 @@ export function FactoryProductDetails() {
         getVariant();
         fetchProductInfo();
     }, [getVariant, fetchProductInfo]);
-    const columns = useMemo(
-        () =>
-            columnHelper.columns([
+    const columns = columnHelper.columns([
                 columnHelper.accessor("id", {
                     header: "Mã SP",
                     cell: info => <b>#{info.getValue()}</b>,
@@ -216,9 +237,7 @@ export function FactoryProductDetails() {
                         );
                     },
                 }),
-            ]),
-        []
-    );
+            ]);
 
 
     const table = useTable({
@@ -250,6 +269,27 @@ export function FactoryProductDetails() {
                     isCustom={productInfo?.type === ProductType.CUSTOM}
                     productName={productInfo?.name}
                 />
+
+                {productInfo && productInfo.type !== ProductType.CUSTOM && (
+                    <div className="border rounded-3 bg-white p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <div className="fw-semibold mb-1">
+                                {isPublished ? "Sản phẩm đang mở bán lẻ" : "Sản phẩm chưa mở bán lẻ"}
+                            </div>
+                            <div className="small text-secondary">
+                                {isPublished
+                                    ? "Giữ ít nhất một biến thể đang bật với dung tích và giá hợp lệ để sản phẩm được hiển thị."
+                                    : "Thêm biến thể, giá và số lượng lớn hơn 0, sau đó bấm Mở bán để hiển thị trên trang chủ và trang Sản phẩm."}
+                            </div>
+                        </div>
+                        {!isPublished && (
+                            <button className="btn btn-success fw-semibold" type="button"
+                                disabled={!readyToPublish || publishing} onClick={publishProduct}>
+                                {publishing ? "Đang mở bán..." : "Mở bán sản phẩm"}
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 {productInfo?.type === ProductType.CUSTOM && (
                     <CustomProductRecipeConfig

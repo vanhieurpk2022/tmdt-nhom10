@@ -15,12 +15,10 @@ import {
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState, useEffect } from "react";
 
-import PageHeader from "./PageHeader";
 import StatCard from "./StartCard";
 import "../../../css/pages/dashboard/dashboard.css";
 import type { AppTable } from "../../table/features";
-import { PieChartStatistics } from "../statistics/PieChartStatistics";
-import { BarChartStatistic } from "../statistics/BarChartStatistic";
+import DashboardAnalytics from "../statistics/DashboardAnalytics";
 import { FactoryServiceManager } from "../../../api/factory/FactoryService";
 
 /* ---------- Props dành riêng cho Factory Dashboard ---------- */
@@ -32,10 +30,8 @@ interface OperationsOverviewProps<TData extends RowData> {
 }
 
 function OperationsOverview<TData extends RowData>({
-    isShow,
     table,
     pageIndex,
-    orders = [],
 }: OperationsOverviewProps<TData>) {
     const [search, setSearch] = useState("");
     const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -67,65 +63,54 @@ function OperationsOverview<TData extends RowData>({
             className="p-4 d-flex flex-column gap-4"
             style={{ backgroundColor: "var(--color-bg-page)", minHeight: "100vh" }}
         >
-            {/* Header Kênh Người Bán */}
-            <PageHeader
-                title="Kênh Người Bán & Đối Tác Gia Công - Mộc Perfume Lab"
-                isShow={isShow}
-            />
+            <header className="factory-page-header">
+                <h1 className="fw-bold mb-1">Tổng quan vận hành</h1>
+                <p className="text-secondary mb-0">Theo dõi doanh thu, đơn hàng và hoạt động của xưởng.</p>
+            </header>
 
+            <DashboardAnalytics scope="factory" />
+
+            <p className="small text-secondary mb-0">Chỉ số vận hành hiện tại · Giao đúng hạn trong 30 ngày gần nhất</p>
             {/* Statistic cards */}
             <section className="row g-3">
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Đơn đặt hàng của Shop"
-                        value={overview ? String(overview.summary.newOrders) : "36"}
+                        value={overview ? String(overview.summary.newOrders) : "0"}
                         icon={faBagShopping}
                         tone="danger"
                         note="đơn mới chờ xác nhận"
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Tỷ lệ giao hàng đúng hạn"
-                        value={overview ? `${overview.summary.onTimeDeliveryRate.toFixed(1)}%` : "96.8%"}
+                        value={overview ? `${overview.summary.onTimeDeliveryRate.toFixed(1)}%` : "0%"}
                         icon={faTruckFast}
                         tone="success"
-                        note="Đạt chuẩn Shop Uy Tín"
+                        note="Tỷ lệ đơn giao trong hạn"
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Đánh giá Gian hàng & Hồ sơ"
-                        value={overview ? `${overview.summary.ratingAverage.toFixed(1)} / 5` : "4.9 / 5"}
+                        value={overview ? `${overview.summary.ratingAverage.toFixed(1)} / 5` : "0 / 5"}
                         icon={faStar}
                         tone="info"
-                        actionText={overview ? `${overview.summary.ratingCount} đánh giá từ khách` : "128 đánh giá từ khách"}
+                        note={overview ? `${overview.summary.ratingCount} đánh giá từ khách` : "Chưa có đánh giá"}
                     />
                 </div>
 
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-6 col-lg-3">
                     <StatCard
                         label="Trả hàng / Hoàn tiền / Khiếu nại"
-                        value={overview ? String(overview.summary.openDisputes).padStart(2, '0') : "01"}
+                        value={overview ? String(overview.summary.openDisputes).padStart(2, '0') : "0"}
                         icon={faTriangleExclamation}
                         tone="warning"
-                        actionText="Phản hồi khiếu nại"
+                        note="Các yêu cầu đang cần xử lý"
                     />
-                </div>
-            </section>
-
-            {/* 2. Khu vực Charts đã được thay bằng CancelRatePieChart và RevenueBarChart */}
-            <section className="row g-3">
-                {/* Cancel rate PieChart */}
-                <div className="col-12 col-xl-5">
-                    <PieChartStatistics orders={orders} />
-                </div>
-
-                {/* Sản lượng & Doanh thu gia công BarChart */}
-                <div className="col-12 col-xl-7">
-                    <BarChartStatistic orders={orders} />
                 </div>
             </section>
 
@@ -135,9 +120,9 @@ function OperationsOverview<TData extends RowData>({
                     {/* Table heading */}
                     <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 p-3 p-lg-4 border-bottom">
                         <div>
-                            <h5 className="fw-bold mb-1">Đơn đặt hàng từ khách</h5>
+                            <h5 className="fw-bold mb-1">Đơn đặt hàng gần nhất</h5>
                             <p className="text-secondary small mb-0">
-                                Quản lý đơn khách đặt qua sàn, giá trị thanh toán và thời hạn giao hàng.
+                                Hiển thị 5 đơn gần nhất. Xem toàn bộ tại mục Quản lý đơn hàng.
                             </p>
                         </div>
 
@@ -168,8 +153,8 @@ function OperationsOverview<TData extends RowData>({
                     </div>
 
                     {/* Scrollable table */}
-                    <div className="table-responsive admin-table-scroll">
-                        <table className="table table-hover align-middle mb-0 admin-order-table">
+                    <div className="factory-data-scroll">
+                        <table className="table align-middle mb-0 factory-data-table">
                             <thead>
                                 {table.getHeaderGroups().map((headerGroup) => (
                                     <tr key={headerGroup.id}>

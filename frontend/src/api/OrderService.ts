@@ -3,19 +3,22 @@ import { fallbackCartImage } from "../data/cartData";
 import api, { type ApiResponse } from "./api";
 import type { BuyNowSelection } from "./CheckoutSelection";
 import type { CartItemResponse, CartResponse } from "./CartService";
-import type { CustomerRefund } from "./RefundService";
+import type { CustomerRefund, RefundBankAccount } from "./RefundService";
 import type { PendingCheckout } from "./CheckoutSession";
 import type { OrderStatus } from "../data/orderHistoryData";
 
 export type PaymentMethod = "COD" | "VNPAY";
-export type CancelReason = "CUSTOMER_CHANGED_MIND" | "OUT_OF_STOCK" | "DELIVERY_TIME_CONFLICT" | "FACTORY_CONFIRM_LATE";
+export type CancelReason = "CUSTOMER_CHANGED_MIND" | "OUT_OF_STOCK" | "DELIVERY_TIME_CONFLICT" | "FACTORY_CONFIRM_LATE"
+    | "CHANGE_ITEMS" | "CHANGE_ADDRESS" | "CHANGE_PAYMENT_METHOD" | "DUPLICATE_ORDER" | "OTHER";
 
 export interface CancelOrderRequest {
     reason: CancelReason;
     note?: string;
+    refundAccount?: RefundBankAccount;
 }
 
 export interface CreateOrderRequest {
+    voucherCode?: string;
     addressId: number;
     cartItemIds?: number[];
     buyNow?: BuyNowSelection;
@@ -31,6 +34,7 @@ export interface OrderItemResponse {
     productName: string;
     factoryName: string | null;
     thumbnailUrl: string | null;
+    imageUrls?: string[];
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -53,6 +57,28 @@ export interface OrderResponse {
     cancelReason: CancelReason | null;
     cancelledAt: string | null;
     cancellationNote: string | null;
+    checkoutGroupId?: number | null;
+    factoryId?: number | null;
+    factoryName?: string | null;
+    discountAmount?: number;
+}
+
+export interface CheckoutTotals {
+    subtotalPrice: number;
+    shippingFee: number;
+    discountAmount: number;
+    totalPrice: number;
+}
+
+export interface CheckoutQuote extends CheckoutTotals {
+    factories: (CheckoutTotals & { factoryId: number; factoryName: string; cartItemIds: number[] })[];
+}
+
+export interface CheckoutResponse extends CheckoutTotals {
+    id: number;
+    paymentMethod: PaymentMethod;
+    createdAt: string;
+    orders: OrderResponse[];
 }
 
 export interface PaymentResponse {
@@ -60,6 +86,7 @@ export interface PaymentResponse {
     txnRef: string;
     paymentUrl: string | null;
     expiresAt: string;
+    checkout?: CheckoutResponse | null;
 }
 
 export interface PaymentAvailability {
@@ -76,6 +103,8 @@ export interface PaymentStatusResponse {
     needsReview: boolean;
     reservationExpiresAt: string;
     txnRef: string | null;
+    checkoutGroupId?: number | null;
+    amountVnd?: number;
 }
 
 export interface OrderHistorySummary {
@@ -157,6 +186,7 @@ export function toCartItemsFromOrder(order: OrderResponse): CartItem[] {
         quantity: item.quantity,
         selected: true,
         image: item.thumbnailUrl || fallbackCartImage,
+        imageUrls: item.imageUrls,
         inStock: true,
         stockQuantity: item.quantity,
         stockStatus: "Còn hàng",
@@ -164,6 +194,18 @@ export function toCartItemsFromOrder(order: OrderResponse): CartItem[] {
 }
 
 export const orderService = {
+    quote: async (request: CreateOrderRequest): Promise<CheckoutQuote> => {
+        const res = await api.post<ApiResponse<CheckoutQuote>>("/orders/quote", request);
+        return res.data.data;
+    },
+    getCheckout: async (id: number): Promise<CheckoutResponse> => {
+        const res = await api.get<ApiResponse<CheckoutResponse>>(`/orders/groups/${id}`);
+        return res.data.data;
+    },
+    previewVoucher: async (code: string, selection: Pick<CreateOrderRequest, 'buyNow' | 'cartItemIds'>): Promise<number> => {
+        const res = await api.post<ApiResponse<{ discount: number }>>("/vouchers/preview", { code, ...selection });
+        return res.data.data.discount;
+    },
     vnpayAvailability: async (): Promise<PaymentAvailability> => {
         const res = await api.get<ApiResponse<PaymentAvailability>>("/payments/vnpay/availability");
         return res.data.data;

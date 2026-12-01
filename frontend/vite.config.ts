@@ -16,13 +16,13 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       allowedHosts: env.FRONTEND_TUNNEL_HOST ? [env.FRONTEND_TUNNEL_HOST] : [],
       proxy: {
-        '/api/chat': {
+        '/chatbot': {
           target: env.CHATBOT_PROXY_TARGET || 'http://localhost:8000',
           changeOrigin: true,
-          secure: false,
+          rewrite: (path) => path.replace(/^\/chatbot/, ''),
         },
-        '/api/recommendations': {
-          target: env.RECOMMENDATION_PROXY_TARGET || 'http://localhost:8001',
+        '/api/chat': {
+          target: env.CHATBOT_PROXY_TARGET || 'http://localhost:8000',
           changeOrigin: true,
           secure: false,
         },

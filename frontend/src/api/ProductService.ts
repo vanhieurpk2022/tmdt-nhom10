@@ -39,6 +39,7 @@ export interface FilterMeta {
 }
 
 export interface ProductFilterParams {
+    keyword?: string;
     categoryIds?: number[];
     factoryIds?: number[];
     minPrice?: number;
@@ -63,6 +64,8 @@ export interface ReviewItem {
     comment: string;
     reviewerName: string;
     createdAt: string;
+    verifiedPurchase?: boolean;
+    mil?: number | null;
 }
 
 export interface ProductDetail {
@@ -102,8 +105,9 @@ export const productService = {
     },
 
     /** Lọc danh sách sản phẩm có phân trang theo tiêu chí */
-    filterProducts: async (params: ProductFilterParams): Promise<ProductPage> => {
+    filterProducts: async (params: ProductFilterParams, signal?: AbortSignal): Promise<ProductPage> => {
         const res = await api.get<ApiResponse<ProductPage>>("/products/filter", {
+            signal,
             params: {
                 ...params,
             },
@@ -153,14 +157,21 @@ export const productService = {
      * và tính toán độ đo tương đồng Cosine trực tiếp từ cơ sở dữ liệu.
      */
     getSimilarProducts: async (id: number | string, limit = 4): Promise<ProductCard[]> => {
-        try {
-            const res = await api.get<ApiResponse<ProductCard[]>>(`/products/${id}/similar`, {
-                params: { limit },
-            });
-            return res.data.data;
-        } catch {
-            return [];
-        }
+        const res = await api.get<ApiResponse<ProductCard[]>>(`/products/${id}/similar`, {
+            params: { limit },
+        });
+        return res.data.data;
+    },
+
+    /**
+     * Gợi ý mua kèm bằng Apriori từ đơn mua thành công.
+     * Backend chỉ trả luật đủ support, confidence và lift.
+     */
+    getBoughtTogetherProducts: async (id: number | string, limit = 4): Promise<ProductCard[]> => {
+        const res = await api.get<ApiResponse<ProductCard[]>>(`/products/${id}/bought-together`, {
+            params: { limit },
+        });
+        return res.data.data;
     },
 
     /** Lấy thông tin chi tiết một sản phẩm theo ID */

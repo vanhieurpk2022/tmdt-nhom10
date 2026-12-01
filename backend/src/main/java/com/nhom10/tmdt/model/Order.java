@@ -7,6 +7,8 @@ import com.nhom10.tmdt.enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.time.Instant;
@@ -27,8 +29,22 @@ public class Order {
     @EqualsAndHashCode.Include
     private Long id;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "checkout_group_id", updatable = false)
+    @ToString.Exclude
+    private CheckoutGroup checkoutGroup;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "factory_id", updatable = false)
+    @ToString.Exclude
+    private Factory factory;
+
     @Column(name = "payable_amount_vnd", updatable = false)
     private Long payableAmountVnd;
+
+    /** Mức phí tại thời điểm đặt, tránh thay đổi doanh thu lịch sử khi cấu hình phí đổi. */
+    @Column(name = "platform_fee_rate", updatable = false)
+    private Double platformFeeRate;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
@@ -58,10 +74,22 @@ public class Order {
     @OneToMany(mappedBy = "order")
     private List<Voucher> vouchers;
 
-    @OneToMany(mappedBy = "order")
-    private List<OrderItem> orderItems;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "applied_voucher_id")
+    private Voucher appliedVoucher;
 
     @OneToMany(mappedBy = "order")
+    @OrderBy("id ASC")
+    private List<OrderItem> orderItems;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
+    private List<InventoryAllocation> inventoryAllocations;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
+    private List<MixingInventoryAllocation> mixingInventoryAllocations;
+
+    @OneToMany(mappedBy = "order")
+    @org.hibernate.annotations.BatchSize(size = 64)
     private List<Refund> refunds;
 
     @Column(name = "subtotal_price", nullable = false)
@@ -97,7 +125,8 @@ public class Order {
     private String note;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "cancel_reason")
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "cancel_reason", length = 32)
     private CancelReason cancelReason;
 
     @Column(name = "cancelled_at")

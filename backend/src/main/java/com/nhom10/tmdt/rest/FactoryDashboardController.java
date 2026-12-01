@@ -54,8 +54,8 @@ public class FactoryDashboardController {
     @GetMapping("/dashboard/chart")
     public ApiResponse<List<FactoryChartOrderResponse>> getChartData(
             @AuthenticationPrincipal UserDetails user,
-            @RequestParam("from") LocalDate from,
-            @RequestParam("to") LocalDate to) {
+            @RequestParam(value = "from", required = false) LocalDate from,
+            @RequestParam(value = "to", required = false) LocalDate to) {
         String email = user.getUsername();
         List<FactoryChartOrderResponse> data = factoryDashboard.getChartOrders(email, from, to);
         return new ApiResponse<>(200, "Lấy dữ liệu biểu đồ thành công", data);
@@ -63,9 +63,11 @@ public class FactoryDashboardController {
 
     @GetMapping("/dashboard/pie")
     public ApiResponse<List<FactoryOrderStatusCount>> getPieChartData(
-            @AuthenticationPrincipal UserDetails user) {
+            @AuthenticationPrincipal UserDetails user,
+            @RequestParam(value = "from", required = false) LocalDate from,
+            @RequestParam(value = "to", required = false) LocalDate to) {
         String email = user.getUsername();
-        List<FactoryOrderStatusCount> data = factoryDashboard.getOrderStatusCounts(email);
+        List<FactoryOrderStatusCount> data = factoryDashboard.getOrderStatusCounts(email, from, to);
         return new ApiResponse<>(200, "Lấy dữ liệu trạng thái đơn thành công", data);
     }
 
@@ -221,20 +223,30 @@ public class FactoryDashboardController {
     }
 
     /**
-     * API xóa ảnh nhãn chai mặc định theo image ID (từ bảng product_image)
-     */
-    @DeleteMapping("/default-bottle-labels/{id}")
-    public ApiResponse<Void> deleteDefaultBottleLabel(@PathVariable Long id) {
-        factoryDashboard.deleteDefaultBottleLabel(id);
-        return new ApiResponse<>(200, "Xóa ảnh nhãn chai mặc định thành công");
-    }
-
-    /**
      * API xóa ảnh nhãn chai mặc định (labelDesign) của sản phẩm Custom
      */
     @DeleteMapping("/products/{productId}/default-label")
     public ApiResponse<Void> deleteProductDefaultLabel(@PathVariable Long productId) {
         factoryDashboard.deleteProductCustomLabelDesign(productId);
         return new ApiResponse<>(200, "Xóa ảnh nhãn chai mặc định của sản phẩm thành công");
+    }
+
+    @GetMapping("/profile")
+    public ApiResponse<FactoryProfileDto> getFactoryProfile(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return new ApiResponse<>(200, "Lấy thông tin gian hàng thành công", factoryDashboard.getFactoryProfile(userDetails.getUsername()));
+    }
+
+    @PutMapping("/profile")
+    public ApiResponse<FactoryProfileDto> updateFactoryProfile(
+            @RequestBody FactoryProfileUpdateRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        if (userDetails == null) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return new ApiResponse<>(200, "Cập nhật thông tin gian hàng thành công", factoryDashboard.updateFactoryProfile(userDetails.getUsername(), request));
     }
 }

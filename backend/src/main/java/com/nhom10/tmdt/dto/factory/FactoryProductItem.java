@@ -4,6 +4,7 @@ import com.nhom10.tmdt.enums.ProductStatus;
 import com.nhom10.tmdt.enums.ProductType;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 public record FactoryProductItem(
         Long id,
@@ -14,4 +15,6 @@ public record FactoryProductItem(
         ProductType type,
         LocalDateTime createdAt,
         String category,
-        String thumbnailUrl) {}
+        String thumbnailUrl,
+        BigDecimal mixingPricePerMl,
+        BigDecimal mixingStockMl) {}

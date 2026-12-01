@@ -1,3 +1,5 @@
+import "../css/pages/factory/workspace.css";
+import { toApiError } from "../utils/apiError";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import {
     faUsers,
@@ -92,7 +94,8 @@ export default function FactoryStaff() {
         try {
             const res = await FactoryServiceManager.getStaffs();
             setStaffs(res.data || []);
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             const msg = err?.response?.data?.message || "Không thể tải danh sách nhân viên";
             showToast("Lỗi", msg, "danger");
         } finally {
@@ -142,7 +145,8 @@ export default function FactoryStaff() {
             await FactoryServiceManager.deleteStaff(staff.id);
             showToast("Thành công", `Đã xóa nhân viên ${staff.fullname || staff.email}`, "success");
             loadStaffs();
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             const msg = err?.response?.data?.message || "Không thể xóa nhân viên.";
             showToast("Lỗi", msg, "danger");
         }
@@ -177,21 +181,17 @@ export default function FactoryStaff() {
     };
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-workspace factory-staff">
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh" }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-workspace-sidebar"
             >
                 <SideBarFactory isStaff={true} />
             </aside>
 
-            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content overflow-x-auto">
+            <main className="col-12 col-xl-10 p-3 p-lg-4 admin-content">
                 {/* Header */}
-                <div className="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                <div className="factory-page-header d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
                     <div>
-                        <div className="text-danger fw-semibold small mb-2">
-                            QUẢN LÝ NHÂN VIÊN
-                        </div>
                         <h2 className="fw-bold text-dark mb-2">
                             Nhân viên xưởng
                         </h2>
@@ -232,36 +232,36 @@ export default function FactoryStaff() {
 
                 {/* Statistic cards */}
                 <section className="row g-3 mb-4">
-                    <div className="col-12 col-md-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="TỔNG NHÂN VIÊN"
+                            label="Tổng nhân viên"
                             value={String(totalStaff)}
                             icon={faUsers}
                             tone="danger"
                             note="Tất cả nhân viên xưởng"
                         />
                     </div>
-                    <div className="col-12 col-md-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="ĐANG LÀM VIỆC"
+                            label="Đang làm việc"
                             value={String(activeStaff)}
                             icon={faUserCheck}
                             tone="success"
                             note="Nhân viên hoạt động"
                         />
                     </div>
-                    <div className="col-12 col-md-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="NGHỈ PHÉP"
+                            label="Nghỉ phép"
                             value={String(onLeaveStaff)}
                             icon={faUserClock}
                             tone="warning"
                             note="Đang nghỉ phép"
                         />
                     </div>
-                    <div className="col-12 col-md-6 col-xxl-3">
+                    <div className="col-6 col-lg-3">
                         <StatCard
-                            label="ĐÃ NGHỈ VIỆC / TẠM NGƯNG"
+                            label="Đã nghỉ / tạm ngưng"
                             value={String(inactiveStaff)}
                             icon={faUserXmark}
                             tone="info"
@@ -285,7 +285,7 @@ export default function FactoryStaff() {
                             </span>
                         </div>
 
-                        <div className="table-responsive admin-table-scroll">
+                        <div className="factory-data-scroll">
                             {/* Filters */}
                             <div className="d-flex flex-wrap gap-2 align-items-center p-3">
                                 <div className="input-group" style={{ maxWidth: "350px" }}>
@@ -325,7 +325,7 @@ export default function FactoryStaff() {
                                 </select>
                             </div>
 
-                            <table className="table table-hover align-middle mb-0">
+                            <table className="table align-middle mb-0 factory-data-table factory-staff-table">
                                 <thead className="table-light">
                                     <tr>
                                         <th className="text-nowrap ps-3">Nhân viên</th>
@@ -333,7 +333,7 @@ export default function FactoryStaff() {
                                         <th className="text-nowrap">Vị trí công việc</th>
                                         <th className="text-nowrap">Ngày vào</th>
                                         <th className="text-nowrap">Trạng thái</th>
-                                        <th className="text-nowrap text-end pe-3">Hành động</th>
+                                        <th data-column="actions" className="text-nowrap text-end pe-3">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -412,7 +412,7 @@ export default function FactoryStaff() {
                                                     <td>
                                                         <CustomBadge label={statusBadge.label} badge={statusBadge.badge} />
                                                     </td>
-                                                    <td className="text-end pe-3">
+                                                    <td data-column="actions" className="text-end pe-3">
                                                         <div className="d-inline-flex align-items-center gap-2">
                                                             <button
                                                                 type="button"

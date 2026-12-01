@@ -19,16 +19,17 @@ export const FactoryServiceManager = {
         );
         return res.data;
     },
-    getChartData: async (from: string, to: string) => {
+    getChartData: async (from?: string, to?: string) => {
         const res = await api.get<ApiResponse<FactoryChartOrder[]>>(
             `/manager/dashboard/chart`,
-            { params: { from, to } }
+            { params: from && to ? { from, to } : undefined }
         );
         return res.data;
     },
-    getPieData: async () => {
+    getPieData: async (from?: string, to?: string) => {
         const res = await api.get<ApiResponse<FactoryOrderStatusCount[]>>(
-            `/manager/dashboard/pie`
+            `/manager/dashboard/pie`,
+            { params: from && to ? { from, to } : undefined }
         );
         return res.data;
     },
@@ -163,7 +164,7 @@ export const FactoryServiceManager = {
     },
     getProductImages: async (productId: number) => {
         const res = await api.get<HalProductImages>(
-            `/v1/product-image/search/byProductId?productId=${productId}`
+            `/manager/products/${productId}/images`
         );
         return res.data;
     },
@@ -266,7 +267,49 @@ export const FactoryServiceManager = {
         const res = await api.delete<ApiResponse<void>>(`/manager/staffs/${id}`);
         return res.data;
     },
+    getProfile: async () => {
+        const res = await api.get<ApiResponse<FactoryProfileDto>>(`/manager/profile`);
+        return res.data;
+    },
+    updateProfile: async (data: FactoryProfileUpdateRequest) => {
+        const res = await api.put<ApiResponse<FactoryProfileDto>>(`/manager/profile`, data);
+        return res.data;
+    },
 };
+
+export interface FactoryProfileDto {
+    id: number;
+    code: string;
+    name: string;
+    owner: string;
+    email: string;
+    phone: string;
+    address: string;
+    description: string;
+    status: "ACTIVE" | "INACTIVE" | "SUSPENDED" | "PENDING";
+    rating: number;
+    ratingCount: number;
+    totalOrders: number;
+    totalProducts: number;
+    joinedAt: string;
+    taxCode: string;
+    businessLicense: string;
+    website: string;
+    avatarUrl?: string;
+    kycVerified: boolean;
+}
+
+export interface FactoryProfileUpdateRequest {
+    name: string;
+    owner?: string;
+    phone?: string;
+    address?: string;
+    description?: string;
+    taxCode?: string;
+    businessLicense?: string;
+    website?: string;
+    avatarUrl?: string;
+}
 
 export interface FactoryStaffItem {
     id: number;

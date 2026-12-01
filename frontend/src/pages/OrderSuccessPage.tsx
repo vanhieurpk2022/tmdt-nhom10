@@ -9,12 +9,15 @@ import {
 import OrderProductList from "../components/order-success/OrderProductList";
 import OrderShippingInfo from "../components/order-success/OrderShippingInfo";
 import OrderStatusTimeline from "../components/order-success/OrderStatusTimeline";
-import OrderSuccessBreadcrumb from "../components/order-success/OrderSuccessBreadcrumb";
+import Breadcrumb from "../components/layout/Breadcrumb";
 import OrderSuccessHero from "../components/order-success/OrderSuccessHero";
 import OrderSuccessSummary from "../components/order-success/OrderSuccessSummary";
 import OrderActions from "../components/order-success/OrderActions";
 import OrderRefunds from "../components/order-success/OrderRefunds";
+import OrderProductReviews from "../components/order-success/OrderProductReviews";
+import CheckoutSuccess from "../components/order-success/CheckoutSuccess";
 import { ROUTES } from "../routes/routes";
+import "../css/pages/order-details.css";
 
 interface OrderSuccessLocationState {
     order?: OrderResponse;
@@ -25,6 +28,8 @@ export default function OrderSuccessPage({ detail = false }: { detail?: boolean 
     const state = location.state as OrderSuccessLocationState | null;
     const [params] = useSearchParams();
     const routeParams = useParams();
+    const checkoutId = Number(params.get("checkoutId"));
+    if (!detail && Number.isSafeInteger(checkoutId) && checkoutId > 0) return <CheckoutSuccess key={checkoutId} id={checkoutId} />;
     const id = Number(detail ? routeParams.id : params.get("orderId") ?? state?.order?.id ?? getLastOrder()?.id);
     const validId = Number.isSafeInteger(id) && id > 0;
     return <OrderDetails key={`${detail}-${id}`} id={id} validId={validId} detail={detail} />;
@@ -64,17 +69,35 @@ function OrderDetails({ id, validId, detail }: { id: number; validId: boolean; d
     </main>;
 
     return (
-        <main className="order-success-page">
+        <main className="order-success-page order-details-page">
             <div className="container-fluid px-4 px-lg-5">
                 <div className="order-success-content">
-                    <OrderSuccessBreadcrumb />
-                    <OrderSuccessHero order={order} detail={detail} />
-                    <OrderActions key={order.id} order={order} onOrderChange={updated => setResult({ id, order: updated, error: "" })} onRefresh={refresh} />
-                    <OrderSuccessSummary order={order} />
-                    <OrderRefunds order={order} />
-                    <OrderStatusTimeline status={order.status} />
-                    <OrderShippingInfo order={order} />
-                    <OrderProductList items={orderedItems} />
+                    <Breadcrumb items={[
+                        { label: "Trang chủ", to: ROUTES.HOME },
+                        { label: "Đơn hàng của tôi", to: ROUTES.ORDERS },
+                        { label: "Chi tiết đơn hàng" },
+                    ]} />
+                    <OrderSuccessHero order={order} detail={detail}>
+                        {order.checkoutGroupId && <div className="order-details-meta mt-3">
+                            <span>Xưởng: <strong>{order.factoryName}</strong></span>
+                            <Link className="btn btn-light border btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                                to={`${ROUTES.ORDER_SUCCESS}?checkoutId=${order.checkoutGroupId}`}>
+                                Xem đơn cùng đợt #{order.checkoutGroupId}
+                                <span aria-hidden="true">→</span>
+                            </Link>
+                        </div>}
+                        <OrderActions key={order.id} order={order} onRefresh={refresh} />
+                    </OrderSuccessHero>
+                    <div className="order-details-layout">
+                        <div className="order-details-main">
+                            <OrderProductList items={orderedItems} />
+                            {order.status === "DELIVERED" && <OrderProductReviews key={order.id} order={order} />}
+                            <OrderRefunds order={order} />
+                            <OrderShippingInfo order={order} />
+                            {!["CANCELLED", "RETURNED", "REFUNDED"].includes(order.status) && <OrderStatusTimeline status={order.status} />}
+                        </div>
+                        <OrderSuccessSummary order={order} />
+                    </div>
                 </div>
             </div>
         </main>

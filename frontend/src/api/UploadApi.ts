@@ -3,7 +3,7 @@ import api from "./api";
 import { type ApiResponse } from "./api";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10MB (khớp giới hạn gói free)
-const ALLOWED = ["image/jpeg", "image/png", "application/pdf"];
+const ALLOWED = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 interface UploadSignature {
     signature: string;

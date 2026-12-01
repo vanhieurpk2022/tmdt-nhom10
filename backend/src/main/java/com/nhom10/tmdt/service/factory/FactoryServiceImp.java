@@ -41,7 +41,7 @@ public class FactoryServiceImp implements FactoryService{
 
         List<Factory> factories = factoryRepo.findAll();
 
-        return factories.stream().map(f -> {
+        return factories.stream().filter(com.nhom10.tmdt.security.FactoryAccountPolicy::isPublic).map(f -> {
             String avatarUrl = null;
             String bannerUrl = null;
             List<String> gallery = new ArrayList<>();
@@ -85,6 +85,9 @@ public class FactoryServiceImp implements FactoryService{
     public FactoryItemResponse getFactoryDetail(Long id) {
         Factory f = factoryRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy thông tin xưởng: " + id));
+        if (!com.nhom10.tmdt.security.FactoryAccountPolicy.isPublic(f)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Xưởng hiện không hoạt động hoặc không còn hiển thị trên hệ thống");
+        }
 
         Map<Long, Long> facCount = productRepo.countByFactory().stream()
                 .collect(Collectors.toMap(r -> (Long) r[0], r -> (Long) r[1]));

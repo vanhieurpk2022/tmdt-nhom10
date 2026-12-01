@@ -1,5 +1,6 @@
 import { faUser } from "@fortawesome/free-solid-svg-icons";
 import { useLocation } from "react-router";
+import { useLayoutEffect, useRef } from "react";
 import Cart from "./header/Cart";
 import LogoHeader from "./header/LogoHeader";
 import NavItem from "./header/NavItem";
@@ -11,9 +12,10 @@ import { ROUTES } from "../../routes/routes";
 import { useAuth } from "../../api/AuthContext";
 import { useCart } from "../../api/CartContext";
 import CartToast from "../cart/CartToast";
-import { clearProductsCache } from "../../pages/ProductsPage";
+import { clearProductsCache } from "../../api/productsCache";
 
 export function Header() {
+    const headerRef = useRef<HTMLElement>(null);
     const location = useLocation();
     const pathname = location.pathname;
 
@@ -25,12 +27,26 @@ export function Header() {
     const isFactories = pathname.startsWith(ROUTES.FACTORIES);
     const isCustomScent = pathname.startsWith(ROUTES.CUSTOM_SCENT);
 
+    useLayoutEffect(() => {
+        const header = headerRef.current;
+        if (!header) return;
+        const root = document.documentElement;
+        const updateHeight = () => root.style.setProperty("--site-header-height", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+        updateHeight();
+        const observer = new ResizeObserver(updateHeight);
+        observer.observe(header);
+        return () => {
+            observer.disconnect();
+            root.style.removeProperty("--site-header-height");
+        };
+    }, []);
+
     return (
         <>
             <CartToast />
             <NotifyAbove firstContent="Khám phá tinh dầu tại Oilia" secondContent="Mua sắm dễ dàng, thanh toán thuận tiện" />
 
-            <div className="bg-white site-header">
+            <header ref={headerRef} className="bg-white site-header">
                 <div className="container-fluid px-4 px-lg-5 d-flex align-items-center site-header-inner">
                     <div className="flex-shrink-0 me-4">
                         <LogoHeader logo="" branch="Oilia" />
@@ -45,7 +61,7 @@ export function Header() {
 
                     <div className="flex-grow-1 d-flex justify-content-center px-4 site-search-wrap">
                         <div className="site-search-box">
-                            <SearchBox PlaceHolder="Tìm kiếm tinh dầu, thương hiệu..." />
+                            <SearchBox PlaceHolder="Tìm tên sản phẩm, xưởng sản xuất..." />
                         </div>
                     </div>
 
@@ -63,7 +79,7 @@ export function Header() {
 
 
                 </div>
-            </div>
+            </header>
         </>
     );
 }

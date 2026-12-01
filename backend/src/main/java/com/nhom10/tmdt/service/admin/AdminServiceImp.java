@@ -1,23 +1,18 @@
 package com.nhom10.tmdt.service.admin;
 
-import com.nhom10.tmdt.config.AppException;
+import com.nhom10.tmdt.dto.admin.AdminFactoryStatusRequest;
 import com.nhom10.tmdt.dto.admin.FactoryRegisterResponse;
 import com.nhom10.tmdt.dto.factory.FactoryUpdateRoleRequest;
-import com.nhom10.tmdt.enums.ErrorCode;
-import com.nhom10.tmdt.enums.FactoryRole;
 import com.nhom10.tmdt.enums.FactoryStatus;
-import com.nhom10.tmdt.enums.RoleName;
 import com.nhom10.tmdt.model.Factory;
 import com.nhom10.tmdt.model.FactoryImage;
-import com.nhom10.tmdt.model.Role;
-import com.nhom10.tmdt.model.User;
 import com.nhom10.tmdt.repo.FactoryImageRepository;
 import com.nhom10.tmdt.repo.FactoryRepository;
-import com.nhom10.tmdt.repo.RoleRepository;
-import com.nhom10.tmdt.repo.UserRepository;
-import com.nhom10.tmdt.service.factory.FactoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -27,8 +22,7 @@ public class AdminServiceImp implements AdminService{
 
     private final FactoryRepository factoryRepository;
     private final FactoryImageRepository factoryImageRepository;
-    private final RoleRepository roleRepository;
-    private final UserRepository userRepository;
+    private final AdminFactoryService factoryManagement;
 
     @Override
     public List<FactoryRegisterResponse> factoryRegister() {
@@ -58,16 +52,12 @@ public class AdminServiceImp implements AdminService{
 
     @Override
     public void FactoryUpdateRole(FactoryUpdateRoleRequest request) {
-            Factory factory = factoryRepository.findById(request.id()).orElseThrow(()->new AppException((ErrorCode.NOT_FOUND)));
-            factory.setFactoryStatus(request.factoryStatus());
-
-            User user = factory.getUsers().getFirst();
-            Role factoryRole = roleRepository
-                .findByName(RoleName.FACTORY.name())
-                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND));
-            user.getRoles().add(factoryRole);
-            user.setFactoryRole(FactoryRole.OWNER);
-
-            userRepository.save(user);
+        if (request.factoryStatus() != FactoryStatus.ACTIVE && request.factoryStatus() != FactoryStatus.REJECTED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Vui lòng chọn duyệt hoặc từ chối hồ sơ");
+        }
+        String actor = SecurityContextHolder.getContext().getAuthentication().getName();
+        factoryManagement.changeStatus(request.id(),new AdminFactoryStatusRequest(
+            request.factoryStatus(),FactoryStatus.PENDING,
+            request.factoryStatus() == FactoryStatus.ACTIVE ? "Phê duyệt hồ sơ xưởng từ tổng quan" : "Từ chối hồ sơ xưởng từ tổng quan"),actor);
     }
 }

@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
 import { faCaretDown, faCaretUp } from "@fortawesome/free-solid-svg-icons";
+import UserAvatar from "../../../common/UserAvatar";
 
 
 interface UserNavProps {
@@ -22,23 +23,10 @@ export default function UserNav({ fullname, avatar, email }: UserNavProps) {
         >
             {/* Khối Avatar */}
             <div className="flex-shrink-0">
-                {avatar ? (
-                    <img
-                        src={avatar}
-                        width={40}
-                        height={40}
-                        className="rounded-circle object-fit-cover"
-                        alt={fullname || "Avatar"}
-                        referrerPolicy="no-referrer"
-                    />
-                ) : (
-                    <div className="bg-secondary rounded-circle d-flex align-items-center justify-content-center text-white" style={{ width: 40, height: 40 }}>
-                        {fullname?.charAt(0).toUpperCase() || 'U'}
-                    </div>
-                )}
+                <UserAvatar src={avatar} name={fullname} size={40} />
             </div>
 
-            <div className="d-flex flex-column ms-2" style={{ maxWidth: "150px" }}>
+            <div className="user-nav-details d-flex flex-column ms-2" style={{ maxWidth: "150px" }}>
                 <span className="fw-semibold text-truncate" style={{ fontSize: "14px" }}>
                     {fullname || "Người dùng"}
                 </span>

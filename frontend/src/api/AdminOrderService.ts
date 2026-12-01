@@ -1,7 +1,7 @@
 import api from "./api";
 import type { ApiResponse } from "./api";
 import type { OrderStatus } from "../enums/OrderStatus";
-import type { PaymentMethod, OrderResponse } from "./OrderService";
+import type { CancelReason, PaymentMethod, OrderResponse } from "./OrderService";
 import type { ProductType } from "../enums/ProductType";
 
 type PaymentStatus = NonNullable<OrderResponse["paymentStatus"]>;
@@ -64,7 +64,7 @@ export interface AdminOrderDetail {
     discountAmount: number;
     totalPrice: number;
     note?: string;
-    cancelReason?: string;
+    cancelReason?: CancelReason;
     user: {
         id: number;
         name: string;
@@ -116,7 +116,7 @@ export const AdminOrderService = {
         sortBy: string = "createdAt",
         sortDir: string = "desc"
     ): Promise<AdminOrderPageResult> => {
-        const params: Record<string, any> = { page, size, sortBy, sortDir };
+        const params: Record<string, string | number> = { page, size, sortBy, sortDir };
         if (search && search.trim()) params.search = search.trim();
         if (status && status !== "ALL" && status !== "Tất cả") params.status = status;
         if (factoryId && factoryId !== "ALL") params.factoryId = factoryId;

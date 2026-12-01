@@ -6,12 +6,15 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Formula;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name="product")
 @Getter
 @Setter
@@ -36,6 +39,13 @@ public class Product {
 
     @Column(name="min_base_price")
     private Double minBasePrice;
+
+    /** Giá nguyên liệu cho phối hương, độc lập với giá bán lẻ của các biến thể. */
+    @Column(name = "mixing_price_per_ml", precision = 19, scale = 4)
+    private BigDecimal mixingPricePerMl;
+
+    @Column(name = "mixing_stock_ml", precision = 19, scale = 4)
+    private BigDecimal mixingStockMl;
 
     @Column(name="total_sold")
     private Long totalSold;
@@ -72,6 +82,7 @@ public class Product {
     private Factory factory;
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
+    @BatchSize(size = 32)
     private List<ProductImage> productImages;
 
     // here
@@ -84,13 +95,14 @@ public class Product {
     private Sales sale;
 
     @OneToMany(mappedBy = "product")
+    @BatchSize(size = 32)
     private List<ProductMil> productMils;
 
     @OneToMany(mappedBy = "product")
+    @BatchSize(size = 32)
     private List<Review> reviews;
 
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private ProductStatus status = ProductStatus.ACTIVE;
 }
-

@@ -4,11 +4,13 @@ import { ChatMessageList } from './ChatMessageList';
 import { ChatQuickReplies } from './ChatQuickReplies';
 import { ChatbotInput } from './ChatbotInput';
 import type { ChatMessage, QuickReplyOption } from './types';
+import type { ChatPhase } from '../../api/chatbotStream';
 
 interface ChatbotWindowProps {
   isMinimized: boolean;
   messages: ChatMessage[];
   isTyping: boolean;
+  phase: ChatPhase;
   quickReplyOptions: QuickReplyOption[];
   onMinimize: () => void;
   onClose: () => void;
@@ -21,6 +23,7 @@ export const ChatbotWindow: React.FC<ChatbotWindowProps> = ({
   isMinimized,
   messages,
   isTyping,
+  phase,
   quickReplyOptions,
   onMinimize,
   onClose,
@@ -32,7 +35,7 @@ export const ChatbotWindow: React.FC<ChatbotWindowProps> = ({
     <div
       className={`oilia-chat-window oilia-animate-in ${isMinimized ? 'minimized' : ''}`}
       role="region"
-      aria-label="Cửa sổ trò chuyện trợ lý Oilia"
+      aria-labelledby="oilia-chat-heading"
     >
       <ChatbotHeader
         isMinimized={isMinimized}
@@ -46,18 +49,17 @@ export const ChatbotWindow: React.FC<ChatbotWindowProps> = ({
           <ChatMessageList
             messages={messages}
             isTyping={isTyping}
-            onSelectQuickReply={onSelectQuickReply}
+            phase={phase}
           />
 
-          <ChatQuickReplies
-            options={quickReplyOptions}
-            onSelect={onSelectQuickReply}
-          />
-
-          <ChatbotInput
-            onSend={onSend}
-            disabled={isTyping}
-          />
+          <div className="oilia-chat-composer">
+            <ChatQuickReplies
+              options={quickReplyOptions}
+              disabled={isTyping}
+              onSelect={onSelectQuickReply}
+            />
+            <ChatbotInput onSend={onSend} disabled={isTyping} />
+          </div>
         </>
       )}
     </div>

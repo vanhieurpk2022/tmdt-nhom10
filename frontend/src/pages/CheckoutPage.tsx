@@ -6,9 +6,8 @@ import { checkoutCartItemIdsKey, getBuyNowSelection, getPurchaseErrorMessage } f
 import { addressService, type AddressItem } from "../api/AddressService";
 import { useCart } from "../api/CartContext";
 import { cartService, type CartItemResponse, type CartResponse } from "../api/CartService";
-import { orderService, saveLastOrder, type CheckoutResult, type PaymentMethod, type PaymentAvailability } from "../api/OrderService";
-import { shippingService } from "../api/ShippingService";
-import CheckoutBreadcrumb from "../components/checkout/CheckoutBreadcrumb";
+import { orderService, saveLastOrder, type CheckoutResult, type CheckoutQuote, type PaymentMethod, type PaymentAvailability } from "../api/OrderService";
+import Breadcrumb from "../components/layout/Breadcrumb";
 import CheckoutProductList from "../components/checkout/CheckoutProductList";
 import CheckoutSummary from "../components/checkout/CheckoutSummary";
 import CodConfirmationModal from "../components/checkout/CodConfirmationModal";
@@ -62,6 +61,7 @@ function toCartItem(item: CartItemResponse): CartItem {
         origin: `Tồn kho: ${item.stockQuantity}`,
         description: item.description ?? undefined,
         factoryName: item.factoryName || "Oilia Essential",
+        factoryId: item.factoryId,
         factoryCode: `SP-${item.productId}`,
         price,
         quantity: item.quantity,
@@ -93,7 +93,11 @@ export default function CheckoutPage() {
     const [addresses, setAddresses] = useState<AddressItem[]>([]);
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(paymentMethods[0]?.id ?? "cod");
     const [deliveryNote, setDeliveryNote] = useState(defaultDeliveryNote);
-    const [shippingFee, setShippingFee] = useState(0);
+    const [voucherCode, setVoucherCode] = useState('');
+    const [voucher, setVoucher] = useState<{ code: string } | null>(null);
+    const [checkingVoucher, setCheckingVoucher] = useState(false);
+    const [quote, setQuote] = useState<CheckoutQuote | null>(null);
+    const shippingFee = quote?.shippingFee ?? 0;
     const [isShippingFeeLoading, setIsShippingFeeLoading] = useState(false);
     const [shippingFeeError, setShippingFeeError] = useState("");
     const [isLoading, setIsLoading] = useState(true);
@@ -129,7 +133,7 @@ export default function CheckoutPage() {
         } else if (result.order.paymentMethod === "VNPAY") {
             navigate(`${ROUTES.VNPAY_RESULT}?orderId=${result.order.id}`, { replace: true });
         } else {
-            navigate(`${ROUTES.ORDER_SUCCESS}?orderId=${result.order.id}`, { replace: true });
+            navigate(`${ROUTES.ORDER_SUCCESS}?${result.order.checkoutGroupId ? `checkoutId=${result.order.checkoutGroupId}` : `orderId=${result.order.id}`}`, { replace: true });
         }
     }, [navigate, refreshCart, user]);
 
@@ -150,6 +154,17 @@ export default function CheckoutPage() {
         buyNow: { ...buyNow, productMilId: checkoutItems[0]?.productMilId ?? buyNow.productMilId },
     } : { cartItemIds: checkoutItems.map((item) => item.id) }, [buyNow, checkoutItems]);
 
+    const checkVoucher = async () => {
+        if (checkingVoucher || isSubmitting) return;
+        setCheckingVoucher(true); setErrorMessage('');
+        try {
+            const code = voucherCode.trim().toUpperCase();
+            await orderService.previewVoucher(code, purchaseSelection);
+            setVoucher({ code });
+        } catch (error) { setVoucher(null); setErrorMessage(getCheckoutErrorMessage(error)); }
+        finally { setCheckingVoucher(false); }
+    };
+
     useLayoutEffect(() => {
         window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }, [searchParams]);
@@ -164,8 +179,12 @@ export default function CheckoutPage() {
             setErrorMessage("Vui lòng chọn sản phẩm trong giỏ hàng trước khi đặt hàng.");
             return;
         }
+        if (checkingVoucher) {
+            setErrorMessage('Vui lòng chờ kiểm tra mã giảm giá.');
+            return;
+        }
 
-        if (isLoading || isSubmitting || isShippingFeeLoading || (!shippingFeeError && shippingFee <= 0)) {
+        if (isLoading || isSubmitting || isShippingFeeLoading || (!shippingFeeError && !quote)) {
             setErrorMessage("Vui lòng chờ hệ thống tính phí vận chuyển.");
             return;
         }
@@ -192,6 +211,7 @@ export default function CheckoutPage() {
                 ...purchaseSelection,
                 paymentMethod,
                 note: deliveryNote.trim() || undefined,
+                voucherCode: voucher?.code,
             };
             pending = beginCheckout(user.id, request);
             const result = await orderService.submitCheckout(pending);
@@ -212,12 +232,14 @@ export default function CheckoutPage() {
         }
     }, [
         checkoutItems,
+        voucher,
+        checkingVoucher,
         completeCheckout,
         purchaseSelection,
         deliveryNote,
         isLoading,
         isSubmitting,
-        shippingFee,
+        quote,
         isShippingFeeLoading,
         recoveryRequired,
         selectedAddress,
@@ -249,7 +271,8 @@ export default function CheckoutPage() {
             setIsLoading(true);
             setErrorMessage("");
             setCheckoutItems([]);
-            setShippingFee(0);
+            setVoucher(null);
+            setQuote(null);
             try {
                 if (!user) return;
                 const pending = getPendingCheckout(user.id);
@@ -308,21 +331,23 @@ export default function CheckoutPage() {
         async function calculateShippingFee() {
             try {
                 setIsShippingFeeLoading(true);
-                setShippingFee(0);
+                setQuote(null);
                 setShippingFeeError("");
 
-                const quote = await shippingService.calculateFee({
+                const quote = await orderService.quote({
                     addressId: selectedAddress.id,
                     ...purchaseSelection,
+                    paymentMethod: paymentMethodMap[selectedPaymentMethod] ?? "COD",
+                    voucherCode: voucher?.code,
                 });
 
                 if (isActive) {
-                    setShippingFee(quote.shippingFee);
+                    setQuote(quote);
                 }
             } catch (error) {
                 console.error(error);
                 if (isActive) {
-                    setShippingFee(0);
+                    setQuote(null);
                     setShippingFeeError(getShippingFeeErrorMessage(error));
                 }
             } finally {
@@ -337,19 +362,22 @@ export default function CheckoutPage() {
         return () => {
             isActive = false;
         };
-    }, [checkoutItems, purchaseSelection, selectedAddress]);
+    }, [checkoutItems, purchaseSelection, selectedAddress, selectedPaymentMethod, voucher?.code]);
 
     return (
         <main className="checkout-page">
             <div className="container-fluid px-4 px-lg-5">
-                <CheckoutBreadcrumb />
-
-                <div className="row g-4 align-items-start">
-                    <div className="col-12 col-xl-8">
+                <div className="checkout-content">
+                    <Breadcrumb items={[
+                        { label: "Trang chủ", to: ROUTES.HOME },
+                        { label: "Giỏ hàng", to: ROUTES.CART },
+                        { label: "Thanh toán" },
+                    ]} />
+                    <div className="checkout-layout">
                         <section className="checkout-panel">
                             <div className="checkout-heading">
-                                <h1>Thông tin thanh toán & Giao hàng</h1>
-                                <p>Vui lòng kiểm tra kỹ danh sách sản phẩm, địa chỉ nhận hàng và phương thức thanh toán.</p>
+                                <h1>Thanh toán</h1>
+                                <p>Kiểm tra sản phẩm, địa chỉ nhận hàng và chọn phương thức thanh toán.</p>
                             </div>
 
                             {errorMessage && (
@@ -365,7 +393,7 @@ export default function CheckoutPage() {
                                 </button>
                             </div>}
 
-                            <CheckoutProductList items={checkoutItems} isLoading={isLoading} />
+                            <CheckoutProductList items={checkoutItems} quote={quote} isLoading={isLoading} />
                             <ShippingInfo
                                 address={selectedAddress}
                                 deliveryNote={deliveryNote}
@@ -380,26 +408,42 @@ export default function CheckoutPage() {
                                 vnpayMessage={vnpayAvailability.message}
                             />
                         </section>
-                    </div>
-
-                    <div className="col-12 col-xl-4">
+                        <div>
+                        {quote && quote.factories.length > 1 && <p role="status" className="small text-secondary mb-3">
+                            Sản phẩm sẽ được tách thành {quote.factories.length} đơn theo xưởng, giao hàng và xử lý hủy riêng.
+                            {selectedPaymentMethod === "vnpay" && " Bạn chỉ cần thanh toán VNPay một lần cho các đơn này."}
+                        </p>}
+                        <div className="bg-white rounded-3 p-3 mb-3 border">
+                            <label htmlFor="checkout-voucher" className="form-label small">Mã giảm giá</label>
+                            <div className="d-flex gap-2"><input id="checkout-voucher" className="form-control" value={voucherCode}
+                                maxLength={32} disabled={checkingVoucher || isSubmitting}
+                                onChange={event => { setVoucherCode(event.target.value); setVoucher(null); }} />
+                                <button type="button" className="btn btn-outline-primary account-button text-nowrap" disabled={!voucherCode.trim() || checkingVoucher || isSubmitting || !checkoutItems.length}
+                                    onClick={() => { void checkVoucher(); }}>Áp dụng</button></div>
+                            {voucher && <small className="text-success">Đã áp dụng {voucher.code}</small>}
+                        </div>
                         <CheckoutSummary
+                            quote={quote}
+                            discount={quote?.discountAmount ?? 0}
                             items={checkoutItems}
                             shippingFee={selectedAddress && checkoutItems.length > 0 ? shippingFee : 0}
                             isLoading={isLoading}
-                            isShippingFeeLoading={Boolean(selectedAddress) && checkoutItems.length > 0 && (isShippingFeeLoading || (shippingFee <= 0 && !shippingFeeError))}
+                            isShippingFeeLoading={Boolean(selectedAddress) && checkoutItems.length > 0 && (isShippingFeeLoading || (!quote && !shippingFeeError))}
                             shippingFeeError={selectedAddress && checkoutItems.length > 0 ? shippingFeeError : ""}
                             isSubmitting={isSubmitting || recoveryRequired}
                             hasAddress={Boolean(selectedAddress)}
-                            paymentUnavailable={selectedPaymentMethod === "vnpay" && !vnpayAvailability.available}
+                            paymentMethod={selectedPaymentMethod}
+                            paymentUnavailable={checkingVoucher || selectedPaymentMethod === "vnpay" && !vnpayAvailability.available}
                             onContinue={handleContinue}
                         />
+                        </div>
                     </div>
                 </div>
             </div>
             <CodConfirmationModal
                 show={showCodConfirmation}
-                total={checkoutItems.reduce((total, item) => total + item.price * item.quantity, 0) + shippingFee}
+                total={quote?.totalPrice ?? 0}
+                orderCount={quote?.factories.length ?? 1}
                 isSubmitting={isSubmitting}
                 errorMessage={errorMessage}
                 onCancel={handleCancelConfirmation}

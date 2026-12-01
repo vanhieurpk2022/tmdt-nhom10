@@ -22,6 +22,7 @@ import com.nhom10.tmdt.repo.FactoryRepository;
 import com.nhom10.tmdt.repo.RoleRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.imp.EmailSevice;
+import com.nhom10.tmdt.security.FactoryAccountPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -40,6 +41,7 @@ public class UserServiceImp implements UserService {
     private final RoleRepository roleRepository;
     private final FactoryRepository factoryRepository;
     private final EmailSevice emailSevice;
+    private final FacebookAvatarService facebookAvatarService;
 
     @Value("${google.client-id}")
     private String googleClientId;
@@ -51,6 +53,8 @@ public class UserServiceImp implements UserService {
                         new AppException(ErrorCode.NOT_FOUND)
                 );
 
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
         return new LoginResponse.UserResponse(
@@ -94,9 +98,10 @@ public class UserServiceImp implements UserService {
     public LoginResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email())
                 .orElseThrow(() ->new AppException(ErrorCode.INVALID_CREDENTIALS));
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
 
         if(!user.isVerify()){
-            if(user.getVerifyCodeExpiresAt().isBefore(LocalDateTime.now())){
+            if(user.getVerifyCodeExpiresAt() == null || user.getVerifyCodeExpiresAt().isBefore(LocalDateTime.now())){
                 // họ quên xác thực cần gửi mail lại
                 String getCode = emailSevice.generateToken();
                 emailSevice.sendActiveAccount(user.getEmail(),getCode);
@@ -110,10 +115,12 @@ public class UserServiceImp implements UserService {
         if(!bCryptPasswordEncoder.matches(request.password(),user.getPassword())){
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
+        FactoryAccountPolicy.requireLoginAllowed(user);
 
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
-        String accessToken = jwtService.generateToken(user.getEmail(),"", user.getFullname(),user.isVerify(),roles);
+        String accessToken = jwtService.generateToken(user.getEmail(),"", user.getFullname(),user.isVerify(),roles,request.rememberMe(),user.getPassword());
         long expiresIn = jwtService.getExpirationSeconds(request.rememberMe());
         LoginResponse.UserResponse userDto = new LoginResponse.UserResponse(
                 user.getId(),
@@ -162,11 +169,13 @@ public class UserServiceImp implements UserService {
         }
 
         // 3. Tạo JWT và trả về
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
         List<String> roles = user.getRoles().stream().map(Role::getName).toList();
 
         String accessToken = jwtService.generateToken(
                 user.getEmail(), user.getAvatarUrl() != null ? user.getAvatarUrl() : "",
-                user.getFullname(), user.isVerify(), roles);
+                user.getFullname(), user.isVerify(), roles, request.rememberMe(), user.getPassword());
         long expiresIn = jwtService.getExpirationSeconds(request.rememberMe());
 
         LoginResponse.UserResponse userDto = new LoginResponse.UserResponse(
@@ -212,8 +221,11 @@ public class UserServiceImp implements UserService {
             userRepository.save(user);
         }
 
-        if (avatarUrl != null && (user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())) {
-            user.setAvatarUrl(avatarUrl);
+        if (user.getStatus() != com.nhom10.tmdt.enums.UserStatus.ACTIVE) throw new AppException(ErrorCode.FORBIDDEN);
+        FactoryAccountPolicy.requireLoginAllowed(user);
+        String resolvedAvatar = facebookAvatarService.resolve(user.getId(), user.getAvatarUrl(), avatarUrl);
+        if (!Objects.equals(resolvedAvatar, user.getAvatarUrl())) {
+            user.setAvatarUrl(resolvedAvatar);
             userRepository.save(user);
         }
 
@@ -221,7 +233,7 @@ public class UserServiceImp implements UserService {
 
         String accessToken = jwtService.generateToken(
                 user.getEmail(), user.getAvatarUrl() != null ? user.getAvatarUrl() : "",
-                user.getFullname(), user.isVerify(), roles);
+                user.getFullname(), user.isVerify(), roles, request.rememberMe(), user.getPassword());
         long expiresIn = jwtService.getExpirationSeconds(request.rememberMe());
 
         LoginResponse.UserResponse userDto = new LoginResponse.UserResponse(

@@ -18,6 +18,7 @@ export const Chatbot: React.FC<ChatbotProps> = ({
     showTooltip,
     hasUnread,
     isTyping,
+    phase,
     messages,
     toggleChat,
     minimizeChat,
@@ -35,6 +36,7 @@ export const Chatbot: React.FC<ChatbotProps> = ({
           isMinimized={isMinimized}
           messages={messages}
           isTyping={isTyping}
+          phase={phase}
           quickReplyOptions={customQuickReplies}
           onMinimize={minimizeChat}
           onClose={closeChat}
@@ -44,13 +46,14 @@ export const Chatbot: React.FC<ChatbotProps> = ({
         />
       )}
 
-      <ChatbotToggle
-        isOpen={isOpen}
-        hasUnread={hasUnread}
-        showTooltip={showTooltip}
-        onToggle={() => toggleChat()}
-        onDismissTooltip={dismissTooltip}
-      />
+      {!isOpen && (
+        <ChatbotToggle
+          hasUnread={hasUnread}
+          showTooltip={showTooltip}
+          onToggle={() => toggleChat()}
+          onDismissTooltip={dismissTooltip}
+        />
+      )}
     </div>
   );
 };

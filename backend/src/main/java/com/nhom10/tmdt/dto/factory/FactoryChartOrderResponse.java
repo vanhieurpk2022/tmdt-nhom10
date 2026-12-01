@@ -8,8 +8,8 @@ import com.nhom10.tmdt.enums.OrderStatus;
  */
 public record FactoryChartOrderResponse(
         Long idOrder,
-        String time,           // createdAt ISO string
-        int totalQuantity,     // tổng số item
-        double price,          // totalPrice
+        String time,           // ngày hoàn tất theo giờ Việt Nam, ISO string
+        int totalQuantity,     // tổng số chai hoàn tất
+        double price,          // tiền hàng sau giảm giá, không gồm vận chuyển
         OrderStatus status
 ) {}

@@ -1,20 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faCircleExclamation, faCoins, faFileLines, faGift, faMagnifyingGlass, faPlus, faStar, faUserPlus, faUsers, faUsersSlash } from "@fortawesome/free-solid-svg-icons";
+import AdminWorkspace from "../components/admin/AdminWorkspace";
+import { toApiError } from "../utils/apiError";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useNavigate } from "react-router";
 import "../css/pages/user-admin.css";
-import SidebarAdmin from "../components/admin/dashboard/SideBarAdmin";
-import { useAdminSidebar } from "../api/AdminSidebarContext";
 import CustomerDetailModal from "../components/admin/customer/CustomerDetailModal";
 import { CustomerAdminService, type CustomerItem, type CustomerStats, type CustomerDetail } from "../api/CustomerAdminService";
 import { authService } from "../api/AuthService";
 import { ROUTES } from "../routes/routes";
+import Breadcrumb from "../components/layout/Breadcrumb";
 import { useAuth } from "../api/AuthContext";
 
 const formatVnd = (value: number) => (value || 0).toLocaleString("vi-VN") + "đ";
 
 export default function UserManager() {
     const { user, loading: authLoading } = useAuth();
-    const { isCollapsed: isSidebarCollapsed } = useAdminSidebar();
     const navigate = useNavigate();
 
 
@@ -49,8 +51,7 @@ export default function UserManager() {
     });
     const [createLoading, setCreateLoading] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
-    const [showVoucherModal, setShowVoucherModal] = useState(false);
-    const [selectedVoucher, setSelectedVoucher] = useState("SCENT20");
+    const [, setShowVoucherModal] = useState(false);
 
     useEffect(() => {
         if (!authLoading) {
@@ -59,7 +60,7 @@ export default function UserManager() {
                 return;
             }
             const roles = Array.isArray(user.role) ? user.role : [user.role];
-            const isAdmin = roles.some((r: any) =>
+            const isAdmin = roles.some((r) =>
                 typeof r === "string" && (r === "ADMIN" || r === "ROLE_ADMIN" || r.toUpperCase().includes("ADMIN"))
             );
             if (!isAdmin) {
@@ -70,7 +71,7 @@ export default function UserManager() {
     }, [user, authLoading, navigate]);
 
     // ─── 2. LẤY DỮ LIỆU TỪ BACKEND ───
-    const fetchData = async (currentPage = page, currentSearch = search, currentStatus = statusFilter) => {
+    const fetchData = useCallback(async (currentPage = 1, currentSearch = '', currentStatus = 'Tất cả') => {
         setLoading(true);
         setApiError(null);
         try {
@@ -97,7 +98,8 @@ export default function UserManager() {
             if (statsData) {
                 setStats(statsData);
             }
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             const status = err?.response?.status;
             if (status === 401 || status === 403) {
                 navigate(ROUTES.LOGIN, { replace: true, state: { from: ROUTES.ADMIN_CUSTOMER } });
@@ -108,7 +110,7 @@ export default function UserManager() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [navigate, pageSize]);
 
     // Tự động tìm kiếm & đổi trạng thái
     useEffect(() => {
@@ -119,7 +121,7 @@ export default function UserManager() {
             }, 300);
             return () => clearTimeout(timer);
         }
-    }, [search, statusFilter, authLoading, user]);
+    }, [search, statusFilter, authLoading, user, fetchData]);
 
     // Lọc theo phân hạng, hành vi, chi tiêu ở frontend
     const filteredCustomers = useMemo(() => {
@@ -155,7 +157,7 @@ export default function UserManager() {
             ? cur.filter((id) => !filteredCustomers.some((c) => c.id === id))
             : [...new Set([...cur, ...filteredCustomers.map((c) => c.id)])]);
 
-    // Xuất dữ liệu Excel/CSV
+    // Xuất danh sách CSV/CSV
     const handleExport = () => {
         const rows = [["Mã KH", "Họ tên", "Email", "SĐT", "Phân hạng", "Trạng thái", "LTV (VNĐ)", "Đơn hàng"]];
         filteredCustomers.forEach((c) => rows.push([
@@ -256,12 +258,13 @@ export default function UserManager() {
                 phone: createForm.phone,
                 password: createForm.password,
                 verifyPassword: createForm.password,
-            } as any);
+            });
             alert("Tạo tài khoản khách hàng thành công!");
             setShowCreateModal(false);
             setCreateForm({ fullname: "", email: "", phone: "", password: "Password123@" });
             fetchData(1, search, statusFilter);
-        } catch (err: any) {
+        } catch (caught: unknown) {
+            const err = toApiError(caught);
             setCreateError(err?.response?.data?.message || "Không thể tạo tài khoản. Vui lòng kiểm tra lại thông tin.");
         } finally {
             setCreateLoading(false);
@@ -287,7 +290,7 @@ export default function UserManager() {
     const activeCount = stats?.activeCustomers ?? customers.filter((c) => c.status === "Hoạt động").length;
     const bannedCount = stats?.bannedCustomers ?? customers.filter((c) => c.status === "Tạm khóa").length;
     const totalRevenue = stats?.totalRevenue ?? customers.reduce((sum, c) => sum + (c.ltv || 0), 0);
-    const avgLtv = totalCustomers > 0 ? Math.round(totalRevenue / totalCustomers) : 4850000;
+    const avgLtv = totalCustomers > 0 ? Math.round(totalRevenue / totalCustomers) : 0;
     const vipCount = customers.filter((c) => c.tier === "VIP Diamond" || c.tier === "Gold (Vàng)").length;
 
     // Render thanh pagination
@@ -364,36 +367,21 @@ export default function UserManager() {
     }
 
     return (
-        <div className="d-flex min-vh-100 w-100 admin-customer-page">
-            <aside
-                className="flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{
-                    width: isSidebarCollapsed ? "72px" : "250px",
-                    minWidth: isSidebarCollapsed ? "72px" : "250px",
-                    height: "100vh",
-                    zIndex: 1000,
-                    backgroundColor: "var(--color-bg-dark, #111827)",
-                    transition: "width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-                }}
-            >
-                <SidebarAdmin isCustomer={true} />
-            </aside>
+        <AdminWorkspace active="customer">
 
-            <div className="flex-grow-1 p-3 p-lg-4 overflow-x-auto" style={{ minWidth: 0 }}>
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div className="flex-grow-1 p-3 p-lg-4" style={{ minWidth: 0 }}>
+                <div className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
-                        <div className="admin-breadcrumb">
-                            <span>Quản trị hệ thống</span>
-                            <span className="crumb-sep">›</span>
-                            <span>Người dùng</span>
-                            <span className="crumb-sep">›</span>
-                            <span className="active-crumb">Danh sách khách hàng</span>
-                        </div>
-                        <h1 className="h4 fw-bold text-dark mb-0">Quản trị Khách hàng</h1>
+                        <Breadcrumb className="mb-1" items={[
+                            { label: "Quản trị hệ thống" },
+                            { label: "Người dùng" },
+                            { label: "Danh sách khách hàng" },
+                        ]} />
+                        <h1 className="h4 fw-bold text-dark mb-0">Khách hàng</h1>
                     </div>
                     <div className="d-flex flex-wrap gap-2">
-                        <button className="btn-header-export" onClick={handleExport} title="Xuất dữ liệu Excel">
-                            <i className="fa-regular fa-file-lines text-secondary" /> Xuất dữ liệu (GDPR/Excel)
+                        <button className="btn-header-export" onClick={handleExport} title="Xuất danh sách CSV">
+                            <FontAwesomeIcon icon={faFileLines} className="text-secondary" /> Xuất danh sách
                         </button>
                         <button
                             className="btn-header-voucher"
@@ -406,10 +394,10 @@ export default function UserManager() {
                             }}
                             title="Tặng voucher"
                         >
-                            <i className="fa-solid fa-gift" /> Tặng Voucher hàng loạt
+                            <FontAwesomeIcon icon={faGift} /> Tặng voucher
                         </button>
                         <button className="btn-header-primary" onClick={() => setShowCreateModal(true)}>
-                            <i className="fa-solid fa-plus" /> Thêm khách hàng thủ công
+                            <FontAwesomeIcon icon={faPlus} /> Thêm khách hàng
                         </button>
                     </div>
                 </div>
@@ -417,7 +405,7 @@ export default function UserManager() {
                 {apiError && (
                     <div className="alert alert-danger d-flex justify-content-between align-items-center mb-4 py-2 rounded-3 shadow-sm" role="alert">
                         <div>
-                            <i className="fa-solid fa-circle-exclamation me-2" />
+                            <FontAwesomeIcon icon={faCircleExclamation} className="me-2" />
                             <strong>Lỗi kết nối:</strong> {apiError}
                         </div>
                         <button className="btn btn-sm btn-outline-danger" onClick={() => fetchData(page, search, statusFilter)}>
@@ -429,74 +417,59 @@ export default function UserManager() {
                 {/* ── 4 THẺ METRICS */}
                 <div className="row g-3 mb-4">
                     {/* Thẻ 1: Tổng khách hàng */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">TỔNG KHÁCH HÀNG</span>
-                                <span className="metric-card-icon blue"><i className="fa-solid fa-users" /></span>
+                                <span className="metric-card-label">Tổng khách hàng</span>
+                                <span className="metric-card-icon blue"><FontAwesomeIcon icon={faUsers} /></span>
                             </div>
                             <div className="metric-card-value">
                                 {totalCustomers.toLocaleString("vi-VN")}
                             </div>
                             <div className="metric-card-footer d-flex flex-wrap gap-1 align-items-center">
                                 <span className="metric-chip green">{activeCount.toLocaleString("vi-VN")} Hoạt động</span>
-                                <span className="metric-chip blue">+420 Mới</span>
                                 <span className="metric-chip red">{bannedCount} Khóa</span>
                             </div>
                         </div>
                     </div>
 
                     {/* Thẻ 2: Giá trị vòng đời TB */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">GIÁ TRỊ VÒNG ĐỜI TB (LTV)</span>
-                                <span className="metric-card-icon green"><i className="fa-solid fa-circle-dollar-to-slot" /></span>
+                                <span className="metric-card-label">Giá trị vòng đời tb (LTV)</span>
+                                <span className="metric-card-icon green"><FontAwesomeIcon icon={faCoins} /></span>
                             </div>
                             <div className="metric-card-value">
                                 {formatVnd(avgLtv)} <small>/ khách</small>
                             </div>
-                            <div className="metric-card-footer justify-content-between">
-                                <span className="text-success fw-semibold small d-flex align-items-center gap-1">
-                                    <i className="fa-solid fa-arrow-trend-up" /> +18.4% so kỳ trước
-                                </span>
-                                <svg width="55" height="20" viewBox="0 0 100 28" fill="none">
-                                    <polyline points="2,23 22,15 39,19 57,8 75,12 98,2" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                            </div>
+                            <div className="metric-card-footer text-muted">Tổng chi tiêu / số khách hàng</div>
                         </div>
                     </div>
 
-                    {/* Thẻ 3: Tỷ lệ re-order */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">TỶ LỆ RE-ORDER CÔNG THỨC HƯƠNG</span>
-                                <span className="metric-card-icon purple"><i className="fa-solid fa-arrows-rotate" /></span>
+                                <span className="metric-card-label">Khách hàng tạm khóa</span>
+                                <span className="metric-card-icon amber"><FontAwesomeIcon icon={faUsersSlash} /></span>
                             </div>
-                            <div className="metric-card-value d-flex align-items-center">
-                                42.8%
-                                <span className="metric-growth-pill">+5.2%</span>
-                            </div>
-                            <div className="metric-card-footer text-muted text-truncate">
-                                Đặt lại công thức riêng từ xưởng Lab Olla
-                            </div>
+                            <div className="metric-card-value">{bannedCount.toLocaleString("vi-VN")}</div>
+                            <div className="metric-card-footer text-muted">Tài khoản đang bị khóa</div>
                         </div>
                     </div>
 
                     {/* Thẻ 4: Tài khoản VIP & Tier cao */}
-                    <div className="col-12 col-sm-6 col-xl-3">
+                    <div className="col-6 col-xl-3">
                         <div className="metric-card">
                             <div className="metric-card-top">
-                                <span className="metric-card-label">TÀI KHOẢN VIP &amp; TIER CAO</span>
-                                <span className="metric-card-icon amber"><i className="fa-regular fa-star" /></span>
+                                <span className="metric-card-label">VIP trong danh sách</span>
+                                <span className="metric-card-icon amber"><FontAwesomeIcon icon={faStar} /></span>
                             </div>
                             <div className="metric-card-value">
-                                {vipCount > 0 ? vipCount.toLocaleString("vi-VN") : "1.820"} <small>VIP</small>
+                                {vipCount.toLocaleString("vi-VN")} <small>VIP</small>
                             </div>
                             <div className="metric-card-footer justify-content-between text-muted">
-                                <span>Hạng Vàng &amp; Kim Cương</span>
-                                <span>&gt; 15tr/năm</span>
+                                <span>VIP và hạng Vàng ở trang này</span>
                             </div>
                         </div>
                     </div>
@@ -507,7 +480,7 @@ export default function UserManager() {
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-lg-4">
                             <div className="search-input-wrapper">
-                                <i className="fa-solid fa-magnifying-glass" />
+                                <FontAwesomeIcon icon={faMagnifyingGlass} />
                                 <input
                                     type="text"
                                     value={search}
@@ -578,7 +551,7 @@ export default function UserManager() {
                             </div>
                             <div className="bulk-actions-btns">
                                 <button className="btn-bulk-light" onClick={() => setShowVoucherModal(true)}>Gửi Voucher ưu đãi</button>
-                                <button className="btn-bulk-light" onClick={handleExport}>Xuất GDPR Zip</button>
+                                <button className="btn-bulk-light" onClick={handleExport}>Xuất danh sách</button>
                                 <button className="btn-bulk-warning" onClick={() => alert("Đã gắn nhãn rủi ro cho các tài khoản được chọn.")}>Gắn nhãn rủi ro</button>
                                 <button className="btn-bulk-danger" onClick={handleBulkLock}>Khóa tài khoản</button>
                             </div>
@@ -588,8 +561,8 @@ export default function UserManager() {
 
                 {/* table */}
                 <div className="table-card">
-                    <div className="table-responsive">
-                        <table className="admin-table">
+                    <div className="admin-data-scroll">
+                        <table className="admin-table admin-data-table admin-actions-table admin-table-customer">
                             <thead>
                                 <tr>
                                     <th style={{ width: "40px", textAlign: "center" }}>
@@ -621,7 +594,7 @@ export default function UserManager() {
                                 ) : filteredCustomers.length === 0 ? (
                                     <tr>
                                         <td colSpan={8} className="text-center py-5 text-muted">
-                                            <i className="fa-solid fa-users-slash fs-2 mb-2 d-block opacity-50" />
+                                            <FontAwesomeIcon icon={faUsersSlash} className="fs-2 mb-2 d-block opacity-50" />
                                             Không tìm thấy khách hàng nào phù hợp với bộ lọc.
                                         </td>
                                     </tr>
@@ -650,7 +623,7 @@ export default function UserManager() {
                                                         <div className="customer-name-id">
                                                             <div className="d-flex align-items-center">
                                                                 <span className="customer-name">{cust.name}</span>
-                                                                {isVip && <span className="vip-star-badge"><i className="fa-solid fa-star" /> VIP</span>}
+                                                                {isVip && <span className="vip-star-badge"><FontAwesomeIcon icon={faStar} /> VIP</span>}
                                                             </div>
                                                             <span className="customer-id">Mã: CUST-{cust.id}</span>
                                                         </div>
@@ -687,8 +660,8 @@ export default function UserManager() {
                                                 {/* Cột 7: Hoạt động gần nhất */}
                                                 <td>
                                                     <div className="recent-cell">
-                                                        <span className="recent-time">{cust.recent || "2 giờ trước"}</span>
-                                                        <span className="recent-note">{cust.recentNote || "Xem nốt xạ hương"}</span>
+                                                        <span className="recent-time">{cust.recent || "Chưa có hoạt động"}</span>
+                                                        <span className="recent-note">{cust.recentNote || ""}</span>
                                                     </div>
                                                 </td>
 
@@ -739,7 +712,7 @@ export default function UserManager() {
                             <form onSubmit={handleCreateCustomer}>
                                 <div className="modal-header border-bottom py-3">
                                     <h5 className="modal-title fw-bold text-dark fs-5">
-                                        <i className="fa-solid fa-user-plus text-danger me-2" />
+                                        <FontAwesomeIcon icon={faUserPlus} className="text-danger me-2" />
                                         Thêm khách hàng mới
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowCreateModal(false)} />
@@ -809,6 +782,6 @@ export default function UserManager() {
                     </div>
                 </div>
             )}
-        </div>
+        </AdminWorkspace>
     );
 }

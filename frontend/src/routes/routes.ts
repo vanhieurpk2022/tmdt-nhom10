@@ -13,6 +13,7 @@ export const ROUTES = {
   PAYMENT_REVIEWS: "/admin-payment-reviews",
   ORDERS: "/orders",
   ORDER_DETAIL: "/orders/:id",
+  ORDER_CANCEL: "/orders/:id/cancel",
   REFUNDS: "/admin-refunds",
   PROFILE: "/profile",
   CHANGE_PASSWORD: "/change-password",
@@ -31,6 +32,7 @@ export const ROUTES = {
 
   // Admin
   ADMIN_DASHBOARD: "/admin-dashboard",
+  ADMIN_SETTLEMENT: "/admin-settlements",
   ADMIN_WORKSHOP: "/admin-workshop",
   ADMIN_CUSTOMER: "/admin-customer",
   ADMIN_ORDER: "/admin-order",
@@ -45,7 +47,13 @@ export const ROUTES = {
   FACTORY_PROFILE: "/factory-profile",
   FACTORY_SALE: "/factory-sale",
   FACTORY_PRODUCT: "/factory-product",
+  FACTORY_SETTLEMENT: "/factory-settlement",
   FACTORY_SUPPORT: "/factory-support",
   FACTORY_FORM: "/factory-register",
-  FACTORY_PRODUCT_DETAILS: "/factory-product"
+  FACTORY_PRODUCT_DETAILS: "/factory-product",
+
+
+  // policy
+  FACTORY_POLICY: "/factory-policy",
+  COMMITMENTS: "/commiments"
 }

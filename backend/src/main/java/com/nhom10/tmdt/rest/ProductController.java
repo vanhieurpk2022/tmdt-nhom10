@@ -64,6 +64,7 @@ public class ProductController {
      */
     @GetMapping("/filter")
     public ApiResponse<ProductPageResponse> filter(
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) List<Long> categoryIds,
             @RequestParam(required = false) List<Long> factoryIds,
             @RequestParam(required = false) Double minPrice,
@@ -74,7 +75,7 @@ public class ProductController {
             @RequestParam(defaultValue = "12") int size
     ) {
         ProductFilterRequest req = new ProductFilterRequest(
-                categoryIds, factoryIds, minPrice, maxPrice, minRating, sort, page, size
+                keyword, categoryIds, factoryIds, minPrice, maxPrice, minRating, sort, Math.max(0, Math.min(page, 100000)), Math.max(1, Math.min(size, 50))
         );
         return new ApiResponse<>(200, "Lấy danh sách sản phẩm thành công", productService.filterProducts(req));
     }
@@ -98,5 +99,19 @@ public class ProductController {
             @RequestParam(defaultValue = "4") Integer limit
     ) {
         return new ApiResponse<>(200, "Lấy danh sách sản phẩm tương tự thành công", productService.getSimilarProducts(id, limit));
+    }
+
+    /**
+     * GET /products/{id}/bought-together
+     * Gợi ý mua kèm bằng Apriori cho cặp sản phẩm từ đơn đã giao và đã thanh toán.
+     * Confidence = (số đơn chứa cả A và B) / (số đơn chứa A).
+     * Chỉ trả luật đủ support, confidence và lift; thiếu dữ liệu thì trả danh sách rỗng.
+     */
+    @GetMapping("/{id}/bought-together")
+    public ApiResponse<List<ProductCardResponse>> getBoughtTogetherProducts(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "4") Integer limit
+    ) {
+        return new ApiResponse<>(200, "Lấy danh sách sản phẩm mua kèm thành công", productService.getBoughtTogetherProducts(id, limit));
     }
 }

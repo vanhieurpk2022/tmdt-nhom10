@@ -19,6 +19,7 @@ public interface UserRepository extends JpaRepository<User,Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from User u where u.email = :email")
     Optional<User> lockByEmail(String email);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"factory", "roles"})
     Optional<User> findByEmail(String email);
     boolean existsUserByEmail(String email);
     List<User> findByFactoryIdOrderByIdDesc(Long factoryId);

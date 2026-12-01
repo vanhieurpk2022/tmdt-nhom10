@@ -1,0 +1,41 @@
+.order-reviews-panel { padding: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; scroll-margin-top: 24px; }
+.order-reviews-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 20px; }
+.order-reviews-heading h2 { font-size: 18px; font-weight: 650; margin: 0 0 6px; }
+.order-reviews-heading p { color: #64748b; font-size: 13px; margin: 0; }
+.order-reviews-heading > button { flex-shrink: 0; }
+.order-review-items { display: grid; gap: 16px; }
+.order-review-item { border: 1px solid #e8ecf1; border-radius: 10px; padding: 16px; min-width: 0; }
+.order-review-product { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.order-review-product > img { width: 52px; height: 52px; object-fit: contain; border: 1px solid #edf0f3; border-radius: 8px; flex-shrink: 0; }
+.order-review-product > div { flex: 1; min-width: 0; }
+.order-review-product h3 { font-size: 14px; font-weight: 600; line-height: 1.5; margin: 0 0 3px; overflow-wrap: anywhere; }
+.order-review-product span { color: #64748b; font-size: 12px; }
+.order-review-product > button { flex-shrink: 0; }
+.order-review-product .order-review-saved { color: #17815d; white-space: nowrap; }
+.order-review-content { margin-top: 14px; border-top: 1px solid #eef1f5; padding-top: 12px; }
+.order-review-content p { font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.review-stars { display: inline-flex; gap: 3px; color: #d7dce2; font-size: 13px; }
+.review-stars .selected, .review-rating-picker .selected { color: #e7a314; }
+.product-review-modal .modal-content { border: 0; border-radius: 16px; overflow: hidden; }
+.product-review-modal .modal-content > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; max-height: 100%; overflow: hidden; }
+.product-review-modal .modal-body { overflow-y: auto; }
+.product-review-modal .modal-header, .product-review-modal .modal-footer { flex-shrink: 0; }
+.product-review-modal .modal-title { font-size: 19px; font-weight: 650; }
+.product-review-modal .modal-header, .product-review-modal .modal-body, .product-review-modal .modal-footer { padding: 20px 24px; }
+.product-review-modal .modal-footer { padding-top: 14px; padding-bottom: 14px; background: #fafbfc; }
+.product-review-modal textarea { font-size: 14px; resize: vertical; min-height: 112px; }
+.review-rating-picker { margin-bottom: 18px; }
+.review-rating-picker legend { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.review-rating-picker > div { display: flex; gap: 6px; }
+.review-rating-picker label { position: relative; display: grid; place-items: center; width: 42px; height: 42px; font-size: 29px; color: #d7dce2; cursor: pointer; }
+.review-rating-picker input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.review-rating-picker input:focus-visible + svg { outline: 2px solid #e11d48; outline-offset: 4px; border-radius: 3px; }
+.review-rating-picker p { min-height: 20px; margin: 8px 0 0; color: #64748b; font-size: 13px; }
+.product-review-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 575px) {
+  .order-reviews-panel { padding: 16px; }
+  .order-review-item { padding: 12px; }
+  .order-review-product { flex-wrap: wrap; }
+  .order-review-product > button { margin-left: 64px; }
+  .product-review-modal .modal-header, .product-review-modal .modal-body, .product-review-modal .modal-footer { padding-left: 18px; padding-right: 18px; }
+}

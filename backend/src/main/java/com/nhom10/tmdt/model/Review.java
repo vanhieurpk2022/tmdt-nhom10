@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
-@Table(name = "review")
+@Table(name = "review", uniqueConstraints = @UniqueConstraint(name = "uk_review_order_item", columnNames = "order_item_id"))
 @Getter
 @Setter
 @ToString
@@ -23,7 +23,12 @@ public class Review {
     @EqualsAndHashCode.Include
     private Long id;
     private int rating;
+    @Column(columnDefinition = "TEXT")
     private String comment;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "order_item_id", foreignKey = @ForeignKey(name = "fk_review_order_item"))
+    private OrderItem orderItem;
 
     @Column(name = "created_at")
     @CreationTimestamp

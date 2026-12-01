@@ -9,14 +9,12 @@ import com.nhom10.tmdt.enums.PaymentStatus;
 import com.nhom10.tmdt.model.Order;
 import com.nhom10.tmdt.model.PaymentAttempt;
 import com.nhom10.tmdt.model.PaymentEvent;
-import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.PaymentAttemptRepository;
 import com.nhom10.tmdt.repo.PaymentEventRepository;
 import com.nhom10.tmdt.service.imp.OrderService;
 import com.nhom10.tmdt.service.payment.InventoryReservationService;
 import com.nhom10.tmdt.service.payment.RefundService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
+import com.nhom10.tmdt.service.payment.PaymentAllocations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,54 +31,60 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class OrderCancellationService {
-    private final OrderRepository orders;
     private final PaymentAttemptRepository attempts;
     private final PaymentEventRepository events;
     private final InventoryReservationService inventory;
     private final OrderService orderService;
     private final RefundService refunds;
-    private final EntityManager entityManager;
     private final Clock clock;
+    private final OrderLocks orderLocks;
+    private final PaymentAllocations allocations;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderResponse cancel(String email, Long id, CancelOrderRequest request) {
-        Order order = orders.lockById(id).orElseThrow(OrderCancellationService::notFound);
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        Order order = orderLocks.lock(id);
         if (!email.equals(order.getUser().getEmail())) throw notFound();
-        cancelLocked(order, email, request);
+        cancelLocked(order, email, request, true);
         return orderService.response(order);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void updateStatus(Order order, OrderStatus status, CancelReason reason, String note, String actor) {
-        if (status == null || status == order.getStatus()) return;
-        boolean checkout = order.getCheckoutFingerprint() != null || order.getReservationExpiresAt() != null
-                || order.getPaidAttemptId() != null;
-        if (checkout && status == OrderStatus.CANCELLED) {
+        if (status == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng chọn trạng thái đơn hàng");
+        if (status == order.getStatus()) return;
+        if (!OrderTransitions.next(order.getStatus()).contains(status)) {
+            throw conflict("Chỉ được chuyển sang bước kế tiếp; không thể bỏ qua hoặc quay lại bước đã xử lý");
+        }
+        if (status == OrderStatus.CANCELLED) {
             if (note != null && note.length() > 500) throw conflict("Ghi chú hủy đơn không quá 500 ký tự");
-            cancelLocked(order, actor, new CancelOrderRequest(reason == null ? CancelReason.CUSTOMER_CHANGED_MIND : reason, note));
+            cancelLocked(order, actor, new CancelOrderRequest(reason == null ? CancelReason.CUSTOMER_CHANGED_MIND : reason, note, null), false);
             return;
         }
-        if (checkout && (order.getStatus() == OrderStatus.PENDING_PAYMENT || order.getStockRestoredAt() != null
-                || order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.RETURNED
-                || order.getStatus() == OrderStatus.REFUNDED || order.getStatus() == OrderStatus.DELIVERED
-                || status == OrderStatus.PENDING_PAYMENT || status == OrderStatus.REFUNDED || status == OrderStatus.RETURNED
-                || (order.getPaymentMethod() == PaymentMethod.VNPAY && order.getPaymentStatus() != PaymentStatus.PAID))) {
+        if (order.getStockRestoredAt() != null
+                || (order.getPaymentMethod() == PaymentMethod.VNPAY && order.getPaymentStatus() != PaymentStatus.PAID)) {
             throw conflict("Trạng thái đơn hàng hoặc thanh toán không cho phép chuyển trạng thái này");
         }
         order.setStatus(status);
-        if (status == OrderStatus.DELIVERED) order.setDeliveredAt(LocalDateTime.now(clock));
-        if (status == OrderStatus.CANCELLED) order.setCancelReason(reason == null ? CancelReason.CUSTOMER_CHANGED_MIND : reason);
+        if (status == OrderStatus.DELIVERED) {
+            order.setDeliveredAt(LocalDateTime.now(clock));
+            if (order.getPaymentMethod() == PaymentMethod.COD) order.setPaymentStatus(PaymentStatus.PAID);
+        }
     }
 
-    private void cancelLocked(Order order, String actor, CancelOrderRequest request) {
+    private void cancelLocked(Order order, String actor, CancelOrderRequest request, boolean customerRequest) {
         if (order.getStatus() == OrderStatus.CANCELLED) return;
-        if ((order.getStatus() != OrderStatus.PENDING_PAYMENT && order.getStatus() != OrderStatus.PENDING)
-                || order.getStockRestoredAt() != null) {
-            throw conflict("Chỉ được hủy đơn đang chờ thanh toán hoặc chờ xác nhận");
+        if (!OrderTransitions.next(order.getStatus()).contains(OrderStatus.CANCELLED) || order.getStockRestoredAt() != null) {
+            throw conflict("Chỉ được hủy đơn hàng trước khi bàn giao cho đơn vị vận chuyển");
+        }
+        if (request.reason() == CancelReason.OTHER && (request.note() == null || request.note().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng ghi rõ lý do hủy đơn khi chọn lý do khác");
         }
 
         PaymentAttempt paid = validatePayment(order);
+        if (paid != null && customerRequest && (request.refundAccount() == null
+                || !Boolean.TRUE.equals(request.refundAccount().confirmed()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng cung cấp và xác nhận tài khoản nhận hoàn tiền cho đơn VNPay đã thanh toán");
+        }
         inventory.restore(order);
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelReason(request.reason());
@@ -91,12 +95,12 @@ public class OrderCancellationService {
             order.setPaymentStatus(PaymentStatus.REFUND_PENDING);
             events.save(PaymentEvent.builder().eventKey("cancel:" + order.getId()).orderId(order.getId()).attemptId(paid.getId())
                     .type("ORDER_CANCELLED").status("OPEN").createdAt(clock.instant()).build());
-            refunds.enqueue(order, paid, "Hoàn tiền đơn hàng đã hủy", actor);
+            refunds.enqueue(order, paid, "Hoàn tiền đơn hàng đã hủy", actor, request.refundAccount());
         }
     }
 
     private PaymentAttempt validatePayment(Order order) {
-        if (order.getPaymentMethod() == PaymentMethod.COD && order.getStatus() == OrderStatus.PENDING
+        if (order.getPaymentMethod() == PaymentMethod.COD && order.getStatus() != OrderStatus.PENDING_PAYMENT
                 && order.getPaidAttemptId() == null && !order.isStockHeld()
                 && (order.getPaymentStatus() == null || order.getPaymentStatus() == PaymentStatus.PENDING)) {
             return null;
@@ -114,13 +118,13 @@ public class OrderCancellationService {
                 && history.stream().noneMatch(attempt -> "SUCCESS".equals(attempt.getStatus()))) {
             return null;
         }
-        if (order.getStatus() == OrderStatus.PENDING && order.getPaymentStatus() == PaymentStatus.PAID
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT && order.getPaymentStatus() == PaymentStatus.PAID
                 && order.getPaidAttemptId() != null && !order.isStockHeld()) {
             return history.stream().filter(attempt -> order.getPaidAttemptId().equals(attempt.getId())
                     && "SUCCESS".equals(attempt.getStatus()) && "VNPAY".equals(attempt.getProvider())
                     && "VND".equals(attempt.getCurrency()) && attempt.getReceiptNo() != null
                     && !attempt.getReceiptNo().isBlank()
-                    && Objects.equals(order.getPayableAmountVnd(), attempt.getAmountVnd()))
+                    && Objects.equals(order.getPayableAmountVnd(), allocations.amount(order, attempt)))
                     .findFirst().orElseThrow(() -> conflict("Không tìm thấy giao dịch đã thanh toán hợp lệ"));
         }
         throw conflict("Trạng thái thanh toán cần được kiểm tra trước khi hủy đơn");

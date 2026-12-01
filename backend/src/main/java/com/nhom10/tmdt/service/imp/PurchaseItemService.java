@@ -93,7 +93,11 @@ public class PurchaseItemService {
 
     public int stock(CartItem item) {
         ProductMil variant = variant(item);
-        return variant.isActive() ? variant.getStockQuantity() : 0;
+        if (!variant.isActive()) return 0;
+        if (item.getProduct().getProductType() == com.nhom10.tmdt.enums.ProductType.CUSTOM) {
+            return CustomScentPricing.maxQuantity(item.getProduct());
+        }
+        return variant.getStockQuantity();
     }
 
     public void validate(CartItem item) {
@@ -109,6 +113,16 @@ public class PurchaseItemService {
     }
 
     private void validateProduct(Product product) {
+        if (product.getFactory() == null || (product.getFactory().getFactoryStatus() != null
+                && product.getFactory().getFactoryStatus() != com.nhom10.tmdt.enums.FactoryStatus.ACTIVE)) {
+            throw error("Xưởng hiện không nhận đơn hàng");
+        }
+        if (product.getProductCustom() != null && product.getProductCustom().getUser() != null) {
+            var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth == null || !product.getProductCustom().getUser().getEmail().equals(auth.getName())) {
+                throw error("Công thức này thuộc tài khoản khác");
+            }
+        }
         if (product.getStatus() != null && product.getStatus() != ProductStatus.ACTIVE) {
             throw error("Sản phẩm không còn mở bán: " + product.getName());
         }
@@ -125,7 +139,8 @@ public class PurchaseItemService {
                 product.getFactory() == null ? null : product.getFactory().getName(), image,
                 price(item), item.getQuantity(), stock,
                 stock <= 0 ? "Hết hàng" : stock <= 10 ? "Sắp hết" : "Còn hàng",
-                price(item) * item.getQuantity(), variant.getId(), variant.getMil());
+                price(item) * item.getQuantity(), variant.getId(), variant.getMil(),
+                product.getFactory() == null ? null : product.getFactory().getId());
     }
 
     private ResponseStatusException error(String message) {

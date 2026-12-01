@@ -53,6 +53,8 @@ export interface FactoryProductItem {
     thumbnailUrl: string;
     imageUrl?: string;
     price?: number;
+    mixingPricePerMl?: number | null;
+    mixingStockMl?: number | null;
     description?: string;
     components?: CustomProductComponent[];
 }
@@ -65,6 +67,8 @@ export interface FactoryProductCreateRequest {
     type: ProductType,
     description: string,
     imageUrls: string[],
+    mixingPricePerMl: number | null,
+    mixingStockMl: number | null,
     components?: CustomProductComponent[]
 }
 
@@ -81,6 +85,9 @@ export interface FactoryProductEditRes {
     type: ProductType;
     status?: ProductStatus;
     description: string;
+    mixingPricePerMl: number | null;
+    mixingStockMl: number | null;
+    imageUrls: string[];
 }
 
 export interface FactoryCustomRecipeItem {

@@ -4,7 +4,6 @@ import {
     faTruckFast,
     faStar,
     faTriangleExclamation,
-    faCoins,
     faShop,
     faRotate,
     faUsers,
@@ -13,18 +12,14 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
-import PageHeader from "./PageHeader";
 import StatCard from "./StartCard";
 import { ModalApprove } from "./ModalApprove";
-import AdminBarChartOverTime from "./AdminBarChartOverTime";
-import AdminPieChartsSection from "./AdminPieChartsSection";
+import DashboardAnalytics from "../statistics/DashboardAnalytics";
 import {
     AdminDashboardService,
     type AdminDashboardOverview,
-    type AdminPieChartData,
 } from "../../../api/admin/AdminDashboardService";
 import type { FactoryRegisterResponse } from "../../../dto/factory/FactoryRegister";
-import { formatVnd } from "../../format/FormatMoney";
 import "../../../css/pages/dashboard/dashboard.css";
 
 interface OperationsOverviewAdminProps {
@@ -39,19 +34,16 @@ function OperationsOverviewAdmin({
     const [showApprove, setShowApprove] = useState(false);
     const [loadingOverview, setLoadingOverview] = useState(false);
     const [overview, setOverview] = useState<AdminDashboardOverview | null>(null);
-    const [pieData, setPieData] = useState<AdminPieChartData | null>(null);
-    const [loadingPie, setLoadingPie] = useState(false);
+    const [reportRefresh, setReportRefresh] = useState(0);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const fetchDashboardData = useCallback(async () => {
         setLoadingOverview(true);
-        setLoadingPie(true);
         setErrorMsg(null);
 
         try {
-            const [overviewRes, pieRes] = await Promise.allSettled([
+            const [overviewRes] = await Promise.allSettled([
                 AdminDashboardService.getOverview(),
-                AdminDashboardService.getPieCharts(),
             ]);
 
             let hasError = false;
@@ -63,19 +55,11 @@ function OperationsOverviewAdmin({
                 console.error("Lỗi khi tải KPI Overview:", overviewRes.reason);
             }
 
-            if (pieRes.status === "fulfilled") {
-                setPieData(pieRes.value);
-            } else {
-                hasError = true;
-                console.error("Lỗi khi tải Pie Charts:", pieRes.reason);
-            }
-
             if (hasError) {
-                setErrorMsg("Chưa kết nối được API thống kê Backend. Nếu bạn vừa cập nhật mã nguồn mới, vui lòng Khởi động lại (Restart) ứng dụng Spring Boot backend để hệ thống nạp các Controller và Query mới.");
+                setErrorMsg("Không tải được một số thống kê. Vui lòng thử làm mới dữ liệu.");
             }
         } finally {
             setLoadingOverview(false);
-            setLoadingPie(false);
         }
     }, []);
 
@@ -83,8 +67,6 @@ function OperationsOverviewAdmin({
         fetchDashboardData();
     }, [fetchDashboardData]);
 
-    const totalRev = overview?.totalRevenue ?? 0;
-    const settledRev = overview?.settledRevenue ?? 0;
     const totalOrders = overview?.totalOrders ?? 0;
     const pendingOrders = overview?.pendingOrders ?? 0;
     const processingOrders = overview?.processingOrders ?? 0;
@@ -94,27 +76,26 @@ function OperationsOverviewAdmin({
     const pendingWorkshops = overview?.pendingWorkshops ?? data.length;
     const totalCustomers = overview?.totalCustomers ?? 0;
     const totalProducts = overview?.totalProducts ?? 0;
-    const avgRating = overview?.averageRating ?? 5.0;
+    const avgRating = overview?.averageRating ?? 0;
     const totalReviews = overview?.totalReviews ?? 0;
     const openDisputes = overview?.openDisputes ?? 0;
 
     return (
-        <main
-            className="p-3 p-lg-4 d-flex flex-column gap-4"
-            style={{ backgroundColor: "var(--color-bg-page)", minHeight: "100vh" }}
-        >
+        <div className="admin-dashboard-content d-flex flex-column gap-4">
             {/* Header  */}
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <PageHeader
-                    title="Trung Tâm Điều Hành Toàn Sàn Oilia"
-                    pendingCount={pendingWorkshops}
-                    onApprove={() => setShowApprove(true)}
-                />
+            <header className="admin-page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h1 className="fw-bold mb-1">Tổng quan vận hành</h1>
+                    <p className="text-secondary mb-0">Theo dõi doanh thu, đơn hàng và hoạt động toàn sàn.</p>
+                </div>
 
                 <div className="d-flex align-items-center gap-2">
+                    <button type="button" className="btn btn-danger" onClick={() => setShowApprove(true)}>
+                        Duyệt xưởng <span className="badge bg-white text-danger ms-1">{pendingWorkshops}</span>
+                    </button>
                     <button
                         className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 rounded-pill px-3 shadow-sm bg-white"
-                        onClick={fetchDashboardData}
+                        onClick={() => { setReportRefresh(v => v + 1); void fetchDashboardData(); }}
                         disabled={loadingOverview}
                         title="Tải lại dữ liệu hệ thống mới nhất"
                     >
@@ -124,7 +105,8 @@ function OperationsOverviewAdmin({
                         </span>
                     </button>
                 </div>
-            </div>
+            </header>
+            {errorMsg && <div className="alert alert-danger mb-0" role="alert">{errorMsg}</div>}
 
 
             {/* Modal phê duyệt đăng ký mở xưởng */}
@@ -139,13 +121,13 @@ function OperationsOverviewAdmin({
             />
 
             {/* 2. Dải Thống Kê Nhanh */}
-            <section className="bg-white rounded-4 p-3 shadow-sm border border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <section className="admin-dashboard-highlights bg-white rounded-4 p-3 shadow-sm border border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div className="d-flex align-items-center gap-3">
                     <span className="badge rounded-circle p-2 bg-primary-subtle text-primary">
                         <FontAwesomeIcon icon={faArrowTrendUp} />
                     </span>
                     <div>
-                        <div className="small text-secondary">Quy mô khách hàng</div>
+                        <div className="small text-secondary">Tài khoản hệ thống</div>
                         <div className="fw-bold text-dark d-flex align-items-center gap-1">
                             <FontAwesomeIcon icon={faUsers} className="text-secondary small" />
                             <span>{totalCustomers.toLocaleString("vi-VN")} tài khoản</span>
@@ -160,9 +142,9 @@ function OperationsOverviewAdmin({
                         <FontAwesomeIcon icon={faBoxesStacked} />
                     </span>
                     <div>
-                        <div className="small text-secondary">Sản phẩm trên kệ sàn</div>
+                        <div className="small text-secondary">Tổng sản phẩm đã tạo</div>
                         <div className="fw-bold text-dark">
-                            {totalProducts.toLocaleString("vi-VN")} mùi hương
+                            {totalProducts.toLocaleString("vi-VN")} sản phẩm
                         </div>
                     </div>
                 </div>
@@ -176,7 +158,7 @@ function OperationsOverviewAdmin({
                     <div>
                         <div className="small text-secondary">Độ uy tín & Đánh giá</div>
                         <div className="fw-bold text-dark">
-                            {avgRating.toFixed(1)} / 5.0 ⭐
+                            {avgRating.toFixed(1)} / 5
                             <span className="small text-secondary fw-normal ms-1">
                                 ({totalReviews} lượt)
                             </span>
@@ -199,20 +181,10 @@ function OperationsOverviewAdmin({
                 </div>
             </section>
 
+            <p className="small text-secondary mb-0">Vận hành lũy kế toàn bộ thời gian</p>
             <section className="row g-3">
-                {/* Thẻ 1: Doanh thu toàn sàn  */}
-                <div className="col-12 col-md-6 col-xl-3">
-                    <StatCard
-                        label="Doanh thu Toàn sàn "
-                        value={formatVnd(totalRev)}
-                        icon={faCoins}
-                        tone="danger"
-                        note={`Đã giải ngân: ${formatVnd(settledRev)}`}
-                    />
-                </div>
-
                 {/* Thẻ 2: Tổng đơn đặt hàng */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Tổng đơn đặt hàng"
                         value={`${totalOrders} đơn`}
@@ -223,7 +195,7 @@ function OperationsOverviewAdmin({
                 </div>
 
                 {/* Thẻ 3: Tỷ lệ giao hàng thành công */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Tỷ lệ giao hàng thành công"
                         value={`${deliveryRate}%`}
@@ -234,7 +206,7 @@ function OperationsOverviewAdmin({
                 </div>
 
                 {/* Thẻ 4: Đối tác Xưởng chế tác */}
-                <div className="col-12 col-md-6 col-xl-3">
+                <div className="col-12 col-md-6 col-xl-4">
                     <StatCard
                         label="Đối tác Xưởng chế tác"
                         value={`${activeWorkshops} xưởng`}
@@ -250,13 +222,8 @@ function OperationsOverviewAdmin({
                     />
                 </div>
             </section>
-            <section>
-                <AdminBarChartOverTime />
-            </section>
-            <section>
-                <AdminPieChartsSection data={pieData} loading={loadingPie} />
-            </section>
-        </main>
+            <DashboardAnalytics scope="admin" refreshVersion={reportRefresh} />
+        </div>
     );
 }
 

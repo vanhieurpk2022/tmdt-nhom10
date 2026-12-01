@@ -4,6 +4,7 @@ import com.nhom10.tmdt.enums.FactoryStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.cglib.core.Local;
 
@@ -11,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name="factory")
 @Getter
 @Setter
@@ -32,6 +34,9 @@ public class Factory {
 
     @Column(name="account_number")
     private String accountNumber;
+
+    @Column(name="bank_name", length=120)
+    private String bankName;
 
     @Column(name="shop_phone")
     private String shopPhone;
@@ -85,5 +90,6 @@ public class Factory {
     private List<Product> products;
 
     @OneToMany(mappedBy = "factory")
+    @BatchSize(size = 32)
     private List<FactoryImage> factoryImages;
 }

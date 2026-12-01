@@ -15,6 +15,19 @@ import java.util.Optional;
 
 @RepositoryRestResource(exported = false)
 public interface RefundRepository extends JpaRepository<Refund, Long> {
+    /** Chỉ nạp khoản hoàn thành công của các đơn thuộc phạm vi báo cáo. */
+    @Query("""
+        SELECT new com.nhom10.tmdt.dto.admin.dashboard.ReportRefund(
+            r.id,o.id,r.status,r.amountVnd,r.paymentAttemptId,r.processedAt,r.createdAt)
+        FROM Refund r JOIN r.order o
+        WHERE r.status = com.nhom10.tmdt.enums.RefundStatus.SUCCEEDED AND o.createdAt <= :until
+          AND (:factoryId IS NULL OR EXISTS (
+            SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId
+          ))
+        """)
+    List<com.nhom10.tmdt.dto.admin.dashboard.ReportRefund> findReportRefunds(@Param("factoryId") Long factoryId,
+                                 @Param("until") java.time.LocalDateTime until);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Refund r where r.id = :id")
     Optional<Refund> lockById(Long id);

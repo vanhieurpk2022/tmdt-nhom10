@@ -3,15 +3,13 @@ package com.nhom10.tmdt.service.factory;
 import com.nhom10.tmdt.dto.admin.*;
 import com.nhom10.tmdt.enums.*;
 import com.nhom10.tmdt.model.*;
-import com.nhom10.tmdt.repo.FactoryRepository;
 import com.nhom10.tmdt.repo.OrderRepository;
 import com.nhom10.tmdt.repo.UserRepository;
 import com.nhom10.tmdt.service.order.OrderCancellationService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import com.nhom10.tmdt.service.order.OrderLocks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -34,23 +31,20 @@ import java.util.*;
 public class FactoryOrderServiceImp implements FactoryOrderService {
 
     private final OrderRepository orderRepository;
+    private final com.nhom10.tmdt.service.report.DashboardReportService reports;
     private final UserRepository userRepository;
-    private final FactoryRepository factoryRepository;
     private final OrderCancellationService cancellations;
-    private final EntityManager entityManager;
+    private final OrderLocks orderLocks;
 
     private Long resolveFactoryId(UserDetails userDetails) {
         if (userDetails != null && userDetails.getUsername() != null) {
             Optional<User> userOpt = userRepository.findByEmail(userDetails.getUsername());
             if (userOpt.isPresent() && userOpt.get().getFactory() != null) {
+                com.nhom10.tmdt.security.FactoryAccountPolicy.requireWorkspaceAllowed(userOpt.get().getFactory());
                 return userOpt.get().getFactory().getId();
             }
         }
-        // Fallback for development / unlinked factory account
-        return factoryRepository.findAll().stream()
-                .map(Factory::getId)
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy xưởng sản xuất"));
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản chưa được gắn với xưởng sản xuất");
     }
 
     @Override
@@ -144,7 +138,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
             }
         }
 
-        long revenue = orderRepository.sumRevenueByFactoryId(factoryId, LocalDateTime.of(2000, 1, 1, 0, 0));
+        long revenue = reports.report(factoryId,null,null,"all","AUTO").balances().revenue();
 
         return AdminOrderStatsResponse.builder()
                 .totalOrders(total)
@@ -173,6 +167,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
         if (!belongsToFactory) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem đơn hàng này");
         }
+        requireSingleFactory(order, factoryId);
 
         return mapToDetail(order);
     }
@@ -181,9 +176,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
     public AdminOrderDetailResponse updateOrderStatus(UserDetails userDetails, Long id, UpdateOrderStatusRequest request) {
         Long factoryId = resolveFactoryId(userDetails);
 
-        Order order = orderRepository.lockById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: " + id));
-        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        Order order = orderLocks.lock(id);
 
         boolean belongsToFactory = order.getOrderItems() != null && order.getOrderItems().stream()
                 .anyMatch(it -> it.getProduct() != null && it.getProduct().getFactory() != null
@@ -192,6 +185,7 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
         if (!belongsToFactory) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền cập nhật đơn hàng này");
         }
+        requireSingleFactory(order, factoryId);
 
         cancellations.updateStatus(order, request.getStatus(), request.getCancelReason(), request.getNote(),
                 userDetails == null ? "FACTORY" : userDetails.getUsername());
@@ -209,6 +203,14 @@ public class FactoryOrderServiceImp implements FactoryOrderService {
     public void deleteOrder(UserDetails userDetails, Long id) {
         updateOrderStatus(userDetails, id, UpdateOrderStatusRequest.builder().status(OrderStatus.CANCELLED)
                 .cancelReason(CancelReason.CUSTOMER_CHANGED_MIND).build());
+    }
+
+    private void requireSingleFactory(Order order, Long factoryId) {
+        if (order.getOrderItems().stream().anyMatch(item -> item.getProduct() == null
+                || item.getProduct().getFactory() == null
+                || !factoryId.equals(item.getProduct().getFactory().getId()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn cũ chứa nhiều xưởng cần quản trị viên xử lý");
+        }
     }
 
     private AdminOrderListItemResponse mapToListItem(Order order) {

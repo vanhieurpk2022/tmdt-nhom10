@@ -1,9 +1,12 @@
 package com.nhom10.tmdt.service.imp;
 
 import com.nhom10.tmdt.dto.product.*;
+import com.nhom10.tmdt.enums.OrderStatus;
+import com.nhom10.tmdt.enums.PaymentStatus;
 import com.nhom10.tmdt.model.*;
 import com.nhom10.tmdt.repo.CategoryRepository;
 import com.nhom10.tmdt.repo.FactoryRepository;
+import com.nhom10.tmdt.repo.OrderItemRepository;
 import com.nhom10.tmdt.repo.ProductRepository;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.domain.*;
@@ -22,25 +25,35 @@ public class ProductService {
 
     private static final int DEFAULT_HOME_PRODUCT_LIMIT = 4;
     private static final int MAX_HOME_PRODUCT_LIMIT = 12;
+    private static final EnumSet<OrderStatus> EXCLUDED_SOLD_ORDER_STATUSES = EnumSet.of(
+            OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, OrderStatus.RETURNED, OrderStatus.REFUNDED);
+    private static final EnumSet<PaymentStatus> EXCLUDED_SOLD_PAYMENT_STATUSES = EnumSet.of(
+            PaymentStatus.FAILED, PaymentStatus.REFUND_PENDING, PaymentStatus.REFUNDED);
 
     private final ProductRepository productRepo;
     private final CategoryRepository categoryRepo;
     private final FactoryRepository factoryRepo;
+    private final OrderItemRepository orderItemRepo;
     private final PurchaseItemService purchases;
     private final ProductRecommendationService recommendationService;
+    private final FrequentlyBoughtTogetherService boughtTogetherService;
 
     public ProductService(
             ProductRepository productRepo,
             CategoryRepository categoryRepo,
             FactoryRepository factoryRepo,
+            OrderItemRepository orderItemRepo,
             PurchaseItemService purchases,
-            ProductRecommendationService recommendationService
+            ProductRecommendationService recommendationService,
+            FrequentlyBoughtTogetherService boughtTogetherService
     ) {
         this.productRepo = productRepo;
         this.categoryRepo = categoryRepo;
         this.factoryRepo = factoryRepo;
+        this.orderItemRepo = orderItemRepo;
         this.purchases = purchases;
         this.recommendationService = recommendationService;
+        this.boughtTogetherService = boughtTogetherService;
     }
 
     // Lấy metadata cho sidebar
@@ -54,11 +67,12 @@ public class ProductService {
                 .filter(c -> c.productCount() > 0)
                 .toList();
 
-        // Đếm sản phẩm theo factory
+        // Hiển thị cả xưởng mới chưa có sản phẩm trong bộ lọc.
         Map<Long, Long> facCount = productRepo.countByFactory().stream()
                 .collect(Collectors.toMap(r -> (Long) r[0], r -> (Long) r[1]));
 
         List<FactoryDto> factories = factoryRepo.findAll().stream()
+                .filter(f -> f.getFactoryStatus() == null || f.getFactoryStatus() == com.nhom10.tmdt.enums.FactoryStatus.ACTIVE)
                 .map(f -> {
                     String avatarUrl = null;
                     if (f.getFactoryImages() != null && !f.getFactoryImages().isEmpty()) {
@@ -70,7 +84,6 @@ public class ProductService {
                     }
                     return new FactoryDto(f.getId(), f.getName(), facCount.getOrDefault(f.getId(), 0L), avatarUrl);
                 })
-                .filter(f -> f.productCount() > 0)
                 .toList();
 
         return new FilterMetaResponse(categories, factories);
@@ -88,7 +101,7 @@ public class ProductService {
         Specification<Product> spec = buildSpec(req);
 
         // Thứ tự bán chạy phải dùng cùng một giá trị với totalSold hiển thị trên card.
-        // Một số dữ liệu cũ chưa có product.total_sold nên không thể sắp xếp trực tiếp bằng SQL.
+        // Một số dữ liệu cũ chưa đồng bộ cột product.total_sold nên tổng hợp trực tiếp từ order_item.
         if ("bestseller".equalsIgnoreCase(req.sort())) {
             return filterBySales(spec, req);
         }
@@ -98,60 +111,68 @@ public class ProductService {
 
         Page<Product> page = productRepo.findAll(spec, pageable);
 
-        List<ProductCardResponse> cards = page.getContent().stream()
-                .map(this::toCard)
-                .toList();
+        List<ProductCardResponse> cards = toCards(page.getContent());
 
         return new ProductPageResponse(cards, page.getTotalElements(), page.getTotalPages(), page.getNumber());
     }
 
     // Product sections for the home page
     public List<ProductCardResponse> getNewestProducts(Integer limit) {
-        Pageable pageable = PageRequest.of(0, normalizeHomeProductLimit(limit));
-        return productRepo.findNewestProducts(pageable).stream()
-                .map(this::toCard)
+        List<Product> products = productRepo.findAll().stream().filter(RecommendationEligibility::isPublic)
+                .sorted(Comparator.comparing(Product::getId).reversed()).limit(normalizeHomeProductLimit(limit))
                 .toList();
+        return toCards(products);
     }
 
     public List<ProductCardResponse> getBestSellerProducts(Integer limit) {
         int productLimit = normalizeHomeProductLimit(limit);
+        Map<Long, Long> soldMap = loadSoldMap();
         return productRepo.findAll().stream()
-                .filter(p -> p.getProductType() == null || p.getProductType() == com.nhom10.tmdt.enums.ProductType.NORMAL)
-                .sorted(this::compareBySales)
+                .filter(RecommendationEligibility::isPublic)
+                .sorted((left, right) -> compareBySales(left, right, soldMap))
                 .limit(productLimit)
-                .map(this::toCard)
+                .map(p -> toCard(p, soldMap))
                 .toList();
     }
 
     public List<ProductCardResponse> getMostViewedProducts(Integer limit) {
-        Pageable pageable = PageRequest.of(0, normalizeHomeProductLimit(limit));
-        return productRepo.findMostViewedProducts(pageable).stream()
-                .map(this::toCard)
+        List<Product> products = productRepo.findAll().stream().filter(RecommendationEligibility::isPublic)
+                .sorted(Comparator.comparingLong((Product p) -> p.getViews() == null ? 0 : p.getViews()).reversed())
+                .limit(normalizeHomeProductLimit(limit))
                 .toList();
+        return toCards(products);
     }
 
     /**
-     * Gợi ý sản phẩm tương tự dựa trên đặc trưng nốt hương và độ đo Cosine Similarity.
+     * Đọc dữ liệu hiện tại, vector hóa TF-IDF và xếp hạng bằng Cosine Similarity.
      */
     public List<ProductCardResponse> getSimilarProducts(Long productId, Integer limit) {
         Product target = productRepo.findById(productId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm với id: " + productId));
 
-        List<Product> candidates = productRepo.findAll().stream()
-                .filter(p -> p.getProductType() == null || p.getProductType() == com.nhom10.tmdt.enums.ProductType.NORMAL)
-                .toList();
+        List<Product> similar = recommendationService.findSimilarProducts(
+                target, productRepo.findAll(), normalizeHomeProductLimit(limit));
 
-        int topK = (limit != null && limit > 0) ? limit : 4;
-        List<Product> similar = recommendationService.findSimilarProducts(target, candidates, topK);
+        return toCards(similar);
+    }
 
-        return similar.stream()
-                .map(this::toCard)
-                .toList();
+    /**
+     * Gợi ý mua kèm từ luật kết hợp đủ support, confidence và lift.
+     * Không đủ lịch sử mua chung thì trả danh sách rỗng.
+     */
+    public List<ProductCardResponse> getBoughtTogetherProducts(Long productId, Integer limit) {
+        if (productRepo.findById(productId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm với id: " + productId);
+        }
+        int topK = normalizeHomeProductLimit(limit);
+        List<Product> result = boughtTogetherService.findBoughtTogether(productId, topK);
+        return toCards(result);
     }
 
     private ProductPageResponse filterBySales(Specification<Product> spec, ProductFilterRequest req) {
+        Map<Long, Long> soldMap = loadSoldMap();
         List<Product> filteredProducts = productRepo.findAll(spec).stream()
-                .sorted(this::compareBySales)
+                .sorted((left, right) -> compareBySales(left, right, soldMap))
                 .toList();
 
         int page = Math.max(req.page(), 0);
@@ -160,15 +181,15 @@ public class ProductService {
         int toIndex = Math.min(fromIndex + size, filteredProducts.size());
 
         List<ProductCardResponse> cards = filteredProducts.subList(fromIndex, toIndex).stream()
-                .map(this::toCard)
+                .map(p -> toCard(p, soldMap))
                 .toList();
         int totalPages = (int) Math.ceil((double) filteredProducts.size() / size);
 
         return new ProductPageResponse(cards, filteredProducts.size(), totalPages, page);
     }
 
-    private int compareBySales(Product left, Product right) {
-        int salesComparison = Long.compare(resolveTotalSold(right), resolveTotalSold(left));
+    private int compareBySales(Product left, Product right, Map<Long, Long> soldMap) {
+        int salesComparison = Long.compare(resolveTotalSold(right, soldMap), resolveTotalSold(left, soldMap));
         if (salesComparison != 0) {
             return salesComparison;
         }
@@ -187,14 +208,21 @@ public class ProductService {
 
     // Build JPA Specification từ filter request
     private Specification<Product> buildSpec(ProductFilterRequest req) {
-        return (root, query, cb) -> {
+        return ProductPublication.publicProducts().and((root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // Chỉ lấy sản phẩm thông thường (NORMAL), loại trừ sản phẩm đã phối hương (CUSTOM).
-            predicates.add(cb.or(
-                    cb.isNull(root.get("productType")),
-                    cb.equal(root.get("productType"), com.nhom10.tmdt.enums.ProductType.NORMAL)
-            ));
+            // Phần sản phẩm chỉ tìm theo tên; tên xưởng được tìm riêng trên thanh tìm kiếm.
+            // Lọc trước khi đếm và phân trang để dropdown và trang kết quả khớp nhau.
+            if (!req.keyword().isBlank()) {
+                String normalized = java.text.Normalizer.normalize(req.keyword(), java.text.Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replace('đ', 'd');
+                Expression<String> name = cb.function("replace", String.class,
+                        cb.lower(cb.coalesce(root.get("name"), "")), cb.literal("đ"), cb.literal("d"));
+                for (String word : normalized.split("\\s+")) {
+                    String pattern = "%" + word.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+                    predicates.add(cb.like(name, pattern, '!'));
+                }
+            }
 
             // Lọc theo danh mục
             if (req.categoryIds() != null && !req.categoryIds().isEmpty()) {
@@ -210,7 +238,8 @@ public class ProductService {
             Root<ProductMil> variant = variantPrice.from(ProductMil.class);
             Expression<Double> listedPrice = cb.coalesce(variant.<Double>get("basePrice"), variant.<Double>get("price"));
             variantPrice.select(cb.min(listedPrice)).where(
-                    cb.equal(variant.get("product"), root), cb.isTrue(variant.get("isActive")), cb.greaterThan(listedPrice, 0.0));
+                    cb.equal(variant.get("product"), root), cb.isTrue(variant.get("isActive")),
+                    cb.greaterThan(variant.get("mil"), 0), cb.ge(variant.get("stockQuantity"), 0), cb.greaterThan(listedPrice, 0.0));
             Expression<Double> productPrice = cb.coalesce(variantPrice,
                     cb.coalesce(root.<Double>get("minBasePrice"), root.<Double>get("price")));
             if (req.minPrice() != null) {
@@ -235,7 +264,7 @@ public class ProductService {
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
-        };
+        });
     }
 
     // Build Sort từ tham số sort
@@ -249,24 +278,61 @@ public class ProductService {
         };
     }
 
+    private Map<Long, Long> loadSoldMap() {
+        return toSoldMap(orderItemRepo.sumSoldGroupedByProduct(
+                EXCLUDED_SOLD_ORDER_STATUSES, EXCLUDED_SOLD_PAYMENT_STATUSES));
+    }
+
+    private Map<Long, Long> loadSoldMap(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = products.stream()
+                .map(Product::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return toSoldMap(orderItemRepo.sumSoldByProductIds(
+                ids, EXCLUDED_SOLD_ORDER_STATUSES, EXCLUDED_SOLD_PAYMENT_STATUSES));
+    }
+
+    private Map<Long, Long> toSoldMap(List<Object[]> rows) {
+        Map<Long, Long> result = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row[0] instanceof Number id && row[1] instanceof Number qty) {
+                result.put(id.longValue(), qty.longValue());
+            }
+        }
+        return result;
+    }
+
     /**
      * Dùng chung cho xếp hạng và số liệu hiển thị trên card.
-     * Dữ liệu cũ chưa có total_sold nên giữ fallback hiện tại để không làm mất số liệu giao diện.
+     * Tổng hợp số lượng từ order_item hợp lệ để luôn khớp đơn hàng thực tế, giữ giá trị total_sold cũ nếu lớn hơn.
      */
-    private long resolveTotalSold(Product product) {
-        if (product.getTotalSold() != null && product.getTotalSold() > 0) {
-            return product.getTotalSold();
-        }
+    private long resolveTotalSold(Product product, Map<Long, Long> soldMap) {
+        long fromOrders = product.getId() != null ? soldMap.getOrDefault(product.getId(), 0L) : 0L;
+        long stored = (product.getTotalSold() != null && product.getTotalSold() > 0) ? product.getTotalSold() : 0L;
+        return Math.max(fromOrders, stored);
+    }
 
-        long productId = product.getId() == null ? 0 : product.getId();
-        long reviewCount = product.getReviews() == null ? 0 : product.getReviews().size();
-        return reviewCount > 0
-                ? reviewCount * 35L + ((productId * 11) % 40)
-                : 15L + (productId % 20);
+    public List<ProductCardResponse> toCards(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> soldMap = loadSoldMap(products);
+        return products.stream().map(p -> toCard(p, soldMap)).toList();
     }
 
     // Chuyển Product entity sang DTO ProductCardResponse
-    private ProductCardResponse toCard(Product p) {
+    public ProductCardResponse toCard(Product p) {
+        return toCard(p, loadSoldMap(List.of(p)));
+    }
+
+    private ProductCardResponse toCard(Product p, Map<Long, Long> soldMap) {
         // Ảnh thumbnail: ưu tiên ảnh đánh dấu isThumbnail, fallback ảnh đầu tiên
         String thumbnail = null;
         if (p.getProductImages() != null && !p.getProductImages().isEmpty()) {
@@ -285,19 +351,20 @@ public class ProductService {
         }
 
         // Tổng số đã bán
-        long totalSold = resolveTotalSold(p);
+        long totalSold = resolveTotalSold(p, soldMap);
 
         // Tình trạng kho: tổng stockQuantity từ tất cả ProductMil
         int totalStock = 0;
         if (p.getProductMils() != null) {
             totalStock = p.getProductMils().stream()
+                    .filter(RecommendationEligibility::isAvailableVariant)
                     .mapToInt(ProductMil::getStockQuantity).sum();
         }
         String stockStatus = totalStock > 10 ? "Còn hàng" : totalStock > 0 ? "Sắp hết" : "Hết hàng";
 
         Double fallbackPrice = p.getMinBasePrice() != null ? p.getMinBasePrice() : p.getPrice();
         Double displayPrice = p.getProductMils() == null ? fallbackPrice : p.getProductMils().stream()
-                .filter(ProductMil::isActive).map(purchases::price).filter(price -> price > 0)
+                .filter(ProductPublication::isConfiguredVariant).map(purchases::price).filter(price -> price > 0)
                 .min(Double::compareTo).orElse(fallbackPrice);
 
         return new ProductCardResponse(
@@ -318,6 +385,12 @@ public class ProductService {
     public ProductDetailResponse getProductDetail(Long id) {
         Product p = productRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm với id: " + id));
+        if (p.getProductType() != com.nhom10.tmdt.enums.ProductType.CUSTOM && !ProductPublication.isPublic(p)
+                || p.getStatus() != null && p.getStatus() != com.nhom10.tmdt.enums.ProductStatus.ACTIVE
+                || p.getFactory() != null && p.getFactory().getFactoryStatus() != null
+                && p.getFactory().getFactoryStatus() != com.nhom10.tmdt.enums.FactoryStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sản phẩm hiện chưa mở bán");
+        }
 
         long currentViews = (p.getViews() != null ? p.getViews() : 0L) + 1L;
         p.setViews(currentViews);
@@ -338,7 +411,7 @@ public class ProductService {
         }
 
         // Tính tổng số lượng đã bán
-        long totalSold = resolveTotalSold(p);
+        long totalSold = resolveTotalSold(p, loadSoldMap(List.of(p)));
 
         // Danh sách các variant dung tích (10ml, 50ml, ...) sắp xếp tăng dần
         List<ProductMilResponse> variants = (p.getProductMils() != null)
@@ -368,17 +441,7 @@ public class ProductService {
                             if (r2.getCreatedAt() == null) return -1;
                             return r2.getCreatedAt().compareTo(r1.getCreatedAt());
                         })
-                        .map(r -> new ReviewResponse(
-                                r.getId(),
-                                r.getRating(),
-                                r.getComment(),
-                                r.getUser() != null
-                                        ? (r.getUser().getFullname() != null && !r.getUser().getFullname().isBlank()
-                                                ? r.getUser().getFullname()
-                                                : r.getUser().getUsername())
-                                        : "Khách hàng",
-                                r.getCreatedAt()
-                        ))
+                        .map(ReviewResponse::from)
                         .toList()
                 : Collections.emptyList();
 
@@ -422,4 +485,3 @@ public class ProductService {
         }
     }
 }
-

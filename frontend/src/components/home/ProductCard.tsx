@@ -1,8 +1,9 @@
-import { faCartShopping, faHeart, faStar } from "@fortawesome/free-solid-svg-icons";
+import { faCartShopping, faStar } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Link } from "react-router";
 import type { HomeProduct } from "../../data/homeData";
 import { ROUTES } from "../../routes/routes";
+import FavoriteButton from "../product/FavoriteButton";
 
 interface ProductCardProps {
     product: HomeProduct;
@@ -58,9 +59,7 @@ export default function ProductCard({ product, isAdding = false, onAddToCart }: 
                         </div>
                     </div>
                     <div className="d-flex align-items-center gap-2">
-                        <button className="btn home-icon-btn d-inline-flex align-items-center justify-content-center" type="button" aria-label="Thêm vào yêu thích">
-                            <FontAwesomeIcon icon={faHeart} />
-                        </button>
+                        <FavoriteButton productId={product.id} productName={product.name} className="btn home-icon-btn d-inline-flex align-items-center justify-content-center" />
                         <button
                             className="btn home-buy-btn d-inline-flex align-items-center gap-2 fw-bold"
                             type="button"

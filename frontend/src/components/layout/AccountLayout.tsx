@@ -1,8 +1,10 @@
-import { Link, NavLink, useNavigate } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 import type { ReactNode } from "react";
 import { useAuth } from "../../api/AuthContext";
 import { authService } from "../../api/AuthService";
 import { ROUTES } from "../../routes/routes";
+import Breadcrumb from "./Breadcrumb";
+import UserAvatar from "../common/UserAvatar";
 import "../../css/pages/profile.css";
 
 interface AccountLayoutProps {
@@ -17,8 +19,6 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
 
     // Họ tên người dùng từ AuthContext
     const displayName = user?.fullName || "Người dùng";
-    // Chữ cái đại diện avatar
-    const initialLetter = (user?.fullName?.trim()?.charAt(0) || user?.email?.charAt(0) || "U").toUpperCase();
 
     // Xử lý đăng xuất tài khoản
     const handleLogout = async () => {
@@ -34,14 +34,11 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
     return (
         <main className="profile-page bg-light py-4">
             <div className="container-fluid px-4 px-lg-5">
-                {/* Đường dẫn phân cấp (Breadcrumb) */}
-                <nav aria-label="breadcrumb" className="mb-4">
-                    <ol className="breadcrumb mb-0 fs-7">
-                        <li className="breadcrumb-item"><Link to="/" className="text-muted text-decoration-none">Trang chủ</Link></li>
-                        <li className="breadcrumb-item"><Link to="/profile" className="text-muted text-decoration-none">Tài khoản khách hàng</Link></li>
-                        <li className="breadcrumb-item active fw-bold text-dark" aria-current="page">{breadcrumbCurrent}</li>
-                    </ol>
-                </nav>
+                <Breadcrumb items={[
+                    { label: "Trang chủ", to: ROUTES.HOME },
+                    { label: "Tài khoản khách hàng", to: ROUTES.PROFILE },
+                    { label: breadcrumbCurrent },
+                ]} />
 
                 {/* Tiêu đề trang */}
                 <div className="mb-4">
@@ -52,23 +49,10 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
                 <div className="row g-4">
                     {/* Thanh bên điều hướng (Sidebar) */}
                     <div className="col-12 col-lg-3">
-                        <div className="bg-white rounded-4 shadow-sm p-4 sticky-lg-top" style={{ top: "2rem", zIndex: 10 }}>
+                        <div className="bg-white rounded-4 shadow-sm p-4 sticky-lg-top" style={{ top: "calc(var(--site-header-height, 0px) + 20px)", zIndex: 10 }}>
                             {/* Thông tin hồ sơ ở Sidebar */}
                             <div className="d-flex align-items-center gap-3 mb-4">
-                                {user?.avatar ? (
-                                    <img
-                                        src={user.avatar}
-                                        alt={displayName}
-                                        referrerPolicy="no-referrer"
-                                        width={48}
-                                        height={48}
-                                        className="rounded-circle object-fit-cover flex-shrink-0"
-                                    />
-                                ) : (
-                                    <div className="profile-avatar-lg bg-primary bg-opacity-10 text-primary fw-bold rounded-circle d-flex align-items-center justify-content-center flex-shrink-0">
-                                        {initialLetter}
-                                    </div>
-                                )}
+                                <UserAvatar src={user?.avatar} name={displayName} size={48} />
                                 <div className="overflow-hidden">
                                     <div className="fw-bold text-dark text-truncate" title={displayName}>
                                         {displayName}
@@ -111,6 +95,7 @@ export default function AccountLayout({ children, breadcrumbCurrent }: AccountLa
                                         Thông báo
                                     </NavLink>
                                 </li>
+                                <li><NavLink to="/support" className="text-decoration-none d-block px-3 py-2 rounded-3 fw-bold mb-2 text-muted">Hỗ trợ đơn hàng</NavLink></li>
                             </ul>
                             
                             <hr className="text-muted opacity-25" />

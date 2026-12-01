@@ -298,16 +298,18 @@
 
 /* Top Bar: Quay lại + Tên xưởng + Tên sản phẩm custom */
 .detail-top-bar {
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
     gap: 1.25rem;
     margin-bottom: 2rem;
     padding-bottom: 1.5rem;
     border-bottom: 1px solid #e2e8f0;
-    flex-wrap: wrap;
 }
 
 .btn-back-custom {
+    height: 46px;
+    white-space: nowrap;
     background: #f1f5f9;
     border: 1px solid #cbd5e1;
     color: #334155;
@@ -328,16 +330,15 @@
 }
 
 .top-bar-inputs {
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(210px, 1fr) minmax(0, 2fr);
+    align-items: end;
     gap: 1.25rem;
-    flex: 1;
-    flex-wrap: wrap;
+    min-width: 0;
 }
 
 .factory-select-box {
-    min-width: 240px;
-    flex: 1;
+    min-width: 0;
 }
 
 .factory-select-box label,
@@ -345,19 +346,20 @@
     font-size: 0.8rem;
     font-weight: 700;
     color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    margin-bottom: 0.3rem;
+    margin-bottom: 6px;
+    line-height: 1.5;
     display: block;
 }
 
 .custom-name-box {
-    min-width: 300px;
-    flex: 2;
+    min-width: 0;
 }
 
 .detail-input-control {
     width: 100%;
+    height: 46px;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 0.65rem 1rem;
     font-size: 0.95rem;
     font-weight: 600;
@@ -369,6 +371,16 @@
     transition: all 0.2s ease;
 }
 
+.customizer-feedback {
+    padding: 12px 14px;
+    margin: -12px 0 22px;
+    color: #9f253c;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
 .detail-input-control:focus {
     background: #ffffff;
     border-color: #7c3aed;
@@ -378,7 +390,7 @@
 /* Two Columns: Left (Bottle preview) & Right (Formula) */
 .detail-content-columns {
     display: grid;
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.4fr);
     gap: 2.5rem;
 }
 
@@ -386,6 +398,13 @@
     .detail-content-columns {
         grid-template-columns: 1fr;
     }
+    .detail-top-bar { grid-template-columns: 1fr; }
+    .btn-back-custom { justify-self: start; }
+}
+
+@media (max-width: 576px) {
+    .detail-view-container { padding: 18px; }
+    .top-bar-inputs { grid-template-columns: 1fr; gap: 14px; }
 }
 
 /* CỘT TRÁI: PREVIEW LỌ & LABEL */
@@ -559,8 +578,8 @@
 }
 
 .btn-add-ingredient {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
     border-radius: 0.5rem;
     background: #7c3aed;
     color: #ffffff;
@@ -581,6 +600,7 @@
 }
 
 .btn-distribute-ratio {
+    height: 42px;
     background: #ffffff;
     border: 1.5px solid #cbd5e1;
     color: #334155;
@@ -608,6 +628,7 @@
 
 .input-total-volume {
     width: 75px;
+    height: 42px;
     text-align: center;
     padding: 0.4rem 0.5rem;
     font-weight: 700;
@@ -633,7 +654,7 @@
 
 .recipe-ingredient-row {
     display: grid;
-    grid-template-columns: 1fr 110px 75px 42px;
+    grid-template-columns: minmax(0, 1fr) 110px 65px 38px;
     align-items: center;
     gap: 0.75rem;
     background: #f8fafc;
@@ -649,6 +670,8 @@
 
 .ingredient-select {
     width: 100%;
+    min-width: 0;
+    height: 42px;
     padding: 0.55rem 0.85rem;
     font-size: 0.92rem;
     font-weight: 600;
@@ -663,14 +686,24 @@
     border-color: #7c3aed;
 }
 
+@media (max-width: 576px) {
+    .recipe-ingredient-row { grid-template-columns: minmax(0, 1fr) 65px 38px; }
+    .recipe-ingredient-row .ingredient-select { grid-column: 1 / -1; }
+    .recipe-top-toolbar { gap: 12px; }
+    .recipe-footer-actions { width: 100%; }
+}
+
 .ingredient-ml-input-group {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 0.35rem;
 }
 
 .ingredient-ml-input {
     width: 100%;
+    min-width: 0;
+    height: 42px;
     padding: 0.5rem 0.5rem;
     text-align: right;
     font-weight: 700;
@@ -689,6 +722,9 @@
 }
 
 .ingredient-pct-badge {
+    height: 42px;
+    display: grid;
+    place-items: center;
     font-size: 0.82rem;
     font-weight: 700;
     color: #6d28d9;
@@ -700,8 +736,8 @@
 }
 
 .btn-delete-row {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 42px;
     border-radius: 0.45rem;
     background: #fee2e2;
     color: #ef4444;

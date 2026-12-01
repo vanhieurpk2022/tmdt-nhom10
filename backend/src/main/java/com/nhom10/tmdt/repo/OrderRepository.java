@@ -1,6 +1,5 @@
 package com.nhom10.tmdt.repo;
 
-import com.nhom10.tmdt.enums.CancelReason;
 import com.nhom10.tmdt.enums.OrderStatus;
 import com.nhom10.tmdt.model.Order;
 import jakarta.persistence.LockModeType;
@@ -19,6 +18,36 @@ import java.util.Optional;
 
 @RepositoryRestResource(exported = false)
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
+    /** Đọc theo khóa chính để mỗi lượt chỉ giữ một lô đơn trong bộ nhớ. */
+    @Query("""
+        SELECT o.id FROM Order o WHERE o.id > :afterId AND o.createdAt <= :until
+          AND (:factoryId IS NULL OR EXISTS (
+            SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId
+          )) ORDER BY o.id
+        """)
+    List<Long> findReportOrderIds(@Param("factoryId") Long factoryId, @Param("until") LocalDateTime until,
+                                 @Param("afterId") long afterId, Pageable pageable);
+
+    @Query("""
+            SELECT new com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine(
+                o.id,o.status,o.paymentStatus,o.paymentMethod,o.totalPrice,o.payableAmountVnd,o.shippingFee,
+                o.discountAmount,o.platformFeeRate,o.paidAttemptId,o.createdAt,o.deliveredAt,o.cancelReason,
+                i.id,i.quantity,i.unitPrice,p.id,p.name,p.productType,f.id,f.name,c.id,c.name)
+            FROM Order o LEFT JOIN o.orderItems i LEFT JOIN i.product p LEFT JOIN p.factory f LEFT JOIN p.category c
+            WHERE o.id IN :orderIds
+            ORDER BY o.id,i.id
+            """)
+    List<com.nhom10.tmdt.dto.admin.dashboard.ReportOrderLine> findReportLines(
+            @Param("orderIds") List<Long> orderIds);
+
+    /** Đối soát chỉ đọc đơn đã giao của xưởng, vẫn giữ đủ dòng để phân bổ giảm giá đơn cũ nhiều xưởng. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"orderItems", "orderItems.product", "orderItems.product.factory"})
+    @Query("""
+            SELECT DISTINCT o FROM Order o
+            WHERE (o.status = com.nhom10.tmdt.enums.OrderStatus.DELIVERED OR o.deliveredAt IS NOT NULL)
+              AND EXISTS (SELECT i.id FROM OrderItem i WHERE i.order = o AND i.product.factory.id = :factoryId)
+            """)
+    List<Order> findForSettlement(@Param("factoryId") Long factoryId);
 
     // --- Quản trị khách hàng & thống kê user ---
     long countByUserId(Long userId);
@@ -42,6 +71,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 
     Optional<Order> findByUserEmailAndCheckoutKey(String email, String checkoutKey);
 
+    List<Order> findByCheckoutGroupIdOrderByIdAsc(Long checkoutGroupId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.checkoutGroup.id = :groupId order by o.id")
+    List<Order> lockCheckoutGroup(Long groupId);
+
     @Query("select o.status as status, count(o) as total from Order o where o.user.email = :email group by o.status")
     List<StatusCount> countStatuses(String email);
 
@@ -64,7 +99,12 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             """)
     double totalSpent(String email);
 
-    @Query("select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a where a.orderId = o.id and a.status = 'NEEDS_REVIEW') order by o.id")
+    @Query("""
+        select o.id from Order o where o.status = com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT
+          and o.reservationExpiresAt <= :now and not exists (select a.id from PaymentAttempt a
+            where a.status = 'NEEDS_REVIEW' and (a.orderId = o.id or exists
+              (select p.id from PaymentAllocation p where p.attemptId = a.id and p.orderId = o.id))) order by o.id
+        """)
     List<Long> findExpiredIds(Instant now, Pageable pageable);
 
     /**
@@ -125,7 +165,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
      */
     @Query("""
             SELECT COUNT(DISTINCT o),
-                   SUM(CASE WHEN o.deliveredAt <= o.expectedDeliveryAt THEN 1 ELSE 0 END)
+                   COUNT(DISTINCT CASE WHEN o.deliveredAt <= o.expectedDeliveryAt THEN o.id ELSE NULL END)
             FROM Order o
             JOIN o.orderItems oi JOIN oi.product p
             WHERE p.factory.id = :factoryId
@@ -178,6 +218,24 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             """)
     List<Object[]> countOrdersGroupByStatus(@Param("factoryId") Long factoryId);
 
+    /**
+     * Đếm đơn hàng theo từng trạng thái của factory trong khoảng thời gian [from, to].
+     */
+    @Query("""
+            SELECT o.status, COUNT(DISTINCT o) FROM Order o
+            JOIN o.orderItems oi
+            JOIN oi.product p
+            WHERE p.factory.id = :factoryId
+              AND o.createdAt >= :from
+              AND o.createdAt <= :to
+            GROUP BY o.status
+            """)
+    List<Object[]> countOrdersGroupByStatusInDateRange(
+            @Param("factoryId") Long factoryId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
     // ==========================================
     // THỐNG KÊ TOÀN SÀN DÀNH CHO ADMIN DASHBOARD
     // ==========================================
@@ -195,6 +253,9 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to
     );
+
+    @Query("SELECT MIN(o.createdAt) FROM Order o")
+    LocalDateTime findEarliestOrderTime();
 
     /**
      * Phân bổ trạng thái toàn bộ đơn hàng trên sàn — dùng cho biểu đồ tròn
@@ -270,4 +331,47 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             WHERE o.status = com.nhom10.tmdt.enums.OrderStatus.DELIVERED
             """)
     Double sumDeliveredRevenue();
+
+    /**
+     * Doanh thu các đơn hàng ĐÃ GIAO THÀNH CÔNG (DELIVERED) nhóm theo Xưởng chế tác
+     * Dùng cho đối soát và giải ngân tiền cho xưởng
+     */
+    @Query("""
+            SELECT f.id, f.name, COALESCE(SUM(oi.quantity * oi.unitPrice), 0.0), COUNT(DISTINCT o)
+            FROM OrderItem oi
+            JOIN oi.order o
+            JOIN oi.product p
+            JOIN p.factory f
+            WHERE o.status = com.nhom10.tmdt.enums.OrderStatus.DELIVERED
+            GROUP BY f.id, f.name
+            ORDER BY SUM(oi.quantity * oi.unitPrice) DESC
+            """)
+    List<Object[]> findDeliveredRevenueGroupByFactory();
+
+    /**
+     * Doanh thu các đơn hàng ĐANG XỬ LÝ / ĐANG GIAO (chưa DELIVERED) nhóm theo Xưởng chế tác
+     * Dùng để biết số tiền đang giữ hộ (escrow) chờ giải ngân sau
+     */
+    @Query("""
+            SELECT f.id, f.name, COALESCE(SUM(oi.quantity * oi.unitPrice), 0.0), COUNT(DISTINCT o)
+            FROM OrderItem oi
+            JOIN oi.order o
+            JOIN oi.product p
+            JOIN p.factory f
+            WHERE o.status IN (com.nhom10.tmdt.enums.OrderStatus.PENDING_PAYMENT, com.nhom10.tmdt.enums.OrderStatus.PENDING, com.nhom10.tmdt.enums.OrderStatus.CONFIRMED, com.nhom10.tmdt.enums.OrderStatus.PROCESSING, com.nhom10.tmdt.enums.OrderStatus.SHIPPED, com.nhom10.tmdt.enums.OrderStatus.DELIVERING)
+            GROUP BY f.id, f.name
+            """)
+    List<Object[]> findPendingRevenueGroupByFactory();
+
+    /**
+     * Lấy các đơn hàng DELIVERED thuộc xưởng để drill-down chi tiết từng đơn
+     */
+    @Query("""
+            SELECT DISTINCT o FROM Order o
+            JOIN o.orderItems oi
+            JOIN oi.product p
+            WHERE p.factory.id = :factoryId AND o.status = com.nhom10.tmdt.enums.OrderStatus.DELIVERED
+            ORDER BY o.createdAt DESC
+            """)
+    List<Order> findDeliveredOrdersByFactoryId(@Param("factoryId") Long factoryId);
 }

@@ -1,20 +1,17 @@
+import { ProductStatusBadge } from "../utils/productBadges";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createColumnHelper, useTable, type PaginationState } from "@tanstack/react-table";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-    faTag,
     faEye,
     faPenToSquare,
     faTrash,
-    faFlask,
-    faBoxOpen,
 } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router";
 
 import SideBarFactory from "../components/admin/factory/SideBarFactory";
 import ProductOverview, { type FactoryProductTab } from "../components/admin/factory/ProductOverview";
 import { ProductHeader } from "../components/admin/factory/ProductHeader";
-import { BOTTLE_DESIGN_OPTIONS } from "../data/customScentData";
 import AddProductModal from "../components/admin/factory/AddProductModal";
 import { useToastContext } from "../components/toasts/ToastContext";
 import { features } from "../components/table/features";
@@ -29,21 +26,10 @@ import type {
     FactoryProductStats,
 } from "../dto/factory/FactoryProductRes";
 import ConfirmDeleteModal from "../components/toasts/Confirmdeletemodal";
+import axios from "axios";
+import "../css/pages/factory/products.css";
 
 const PLACEHOLDER_IMG = "https://placehold.co/80x80";
-
-export const ProductStatusBadge: Record<ProductStatus, { label: string; badge: string }> = {
-    [ProductStatus.DRAFT]: { label: "Bản nháp", badge: "bg-warning-subtle text-warning-emphasis" },
-    [ProductStatus.ACTIVE]: { label: "Đang bán", badge: "bg-success-subtle text-success-emphasis" },
-    [ProductStatus.OUT_OF_STOCK]: { label: "Hết hàng", badge: "bg-danger-subtle text-danger-emphasis" },
-    [ProductStatus.INACTIVE]: { label: "Ngừng bán", badge: "bg-secondary-subtle text-secondary-emphasis" },
-    [ProductStatus.ARCHIVED]: { label: "Đã lưu trữ", badge: "bg-dark-subtle text-dark-emphasis" },
-};
-
-export const ProductTypeBadge: Record<ProductType, { label: string; badge: string }> = {
-    [ProductType.CUSTOM]: { label: "Tùy chỉnh", badge: "bg-purple-subtle text-purple-emphasis border border-purple-subtle" },
-    [ProductType.NORMAL]: { label: "Thường", badge: "bg-primary-subtle text-primary-emphasis" },
-};
 
 const columnHelper = createColumnHelper<typeof features, FactoryProductItem>();
 
@@ -141,7 +127,9 @@ export default function FactoryProductPage() {
             showToast("Thành công", "Đã cập nhật trạng thái sản phẩm.", "success");
         } catch (error) {
             console.log("Lỗi đổi trạng thái", error);
-            showToast("Lỗi", "Không đổi được trạng thái sản phẩm", "danger");
+            showToast("Chưa thể cập nhật", axios.isAxiosError(error)
+                ? error.response?.data?.message ?? "Không đổi được trạng thái sản phẩm"
+                : "Không đổi được trạng thái sản phẩm", "danger");
         } finally {
             getProducts();
         }
@@ -165,35 +153,6 @@ export default function FactoryProductPage() {
 
     /* ---------- Xuất file CSV danh sách sản phẩm ---------- */
     const handleExportCsv = () => {
-        if (activeTab === "DEFAULT_LABEL") {
-            const headers = ["ID", "Tên mẫu nhãn", "Mã thiết kế", "Kiểu chai", "Chất liệu vỏ", "Nắp chai", "Phong cách nhãn", "Phụ phí"];
-            const rows = BOTTLE_DESIGN_OPTIONS.map((b) => [
-                `"${b.id}"`,
-                `"${b.title.replace(/"/g, '""')}"`,
-                `"${b.styleCode}"`,
-                `"${b.bottleShape}"`,
-                `"${b.glassStyle}"`,
-                `"${b.capStyle}"`,
-                `"${b.labelStyle}"`,
-                b.extraPrice,
-            ]);
-
-            const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.setAttribute(
-                "download",
-                `nhan_chai_mac_dinh_${new Date().toISOString().slice(0, 10)}.csv`
-            );
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast("Thành công", "Đã xuất file danh sách nhãn chai mặc định.", "success");
-            return;
-        }
-
         const listToExport = currentProducts;
         if (listToExport.length === 0) {
             showToast("Thông báo", "Không có sản phẩm nào để xuất file.", "info");
@@ -231,12 +190,6 @@ export default function FactoryProductPage() {
     const columns = useMemo(
         () =>
             columnHelper.columns([
-                columnHelper.accessor("id", {
-                    header: "Mã SP",
-                    cell: (info) => <span className="fw-semibold text-secondary">#{info.getValue()}</span>,
-                    sortFn: "basic",
-                }),
-
                 columnHelper.accessor("name", {
                     header: activeTab === "CUSTOM" ? "Sản phẩm Phối Hương" : "Sản phẩm",
                     cell: (info) => {
@@ -244,43 +197,26 @@ export default function FactoryProductPage() {
                         const isCustom = row.type === ProductType.CUSTOM;
 
                         return (
-                            <div className="d-flex align-items-center gap-3">
+                            <div className="factory-products-identity">
                                 {!isCustom && (
                                     <img
                                         src={row.thumbnailUrl || PLACEHOLDER_IMG}
                                         alt={row.name}
-                                        width={48}
-                                        height={48}
-                                        className="rounded-3 border flex-shrink-0 shadow-sm"
-                                        style={{ objectFit: "cover" }}
+                                        width={44}
+                                        height={44}
+                                        className="factory-products-thumbnail"
                                     />
                                 )}
                                 <div style={{ minWidth: 0 }}>
-                                    <div className="fw-bold text-dark text-truncate" style={{ maxWidth: 320 }}>
+                                    <div className="factory-products-name" title={row.name}>
                                         {row.name}
                                     </div>
-                                    <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
-                                        <span className="small text-muted">
-                                            <FontAwesomeIcon icon={faTag} className="me-1" />
-                                            {row.category}
-                                        </span>
-                                        {isCustom ? (
-                                            <span
-                                                className="badge rounded-pill bg-purple-subtle text-purple-emphasis border border-purple-subtle fw-semibold"
-                                                style={{ fontSize: "11px" }}
-                                            >
-                                                <FontAwesomeIcon icon={faFlask} className="me-1" />
-                                                Phối hương riêng
-                                            </span>
-                                        ) : (
-                                            <span
-                                                className="badge rounded-pill bg-primary-subtle text-primary fw-semibold"
-                                                style={{ fontSize: "11px" }}
-                                            >
-                                                <FontAwesomeIcon icon={faBoxOpen} className="me-1" />
-                                                Tiêu chuẩn
-                                            </span>
-                                        )}
+                                    <div className="factory-products-meta">
+                                        <span>#{row.id}</span>
+                                        {row.category && <span>{row.category}</span>}
+                                        {row.createdAt && <time dateTime={row.createdAt}>
+                                            {new Date(row.createdAt).toLocaleDateString("vi-VN")}
+                                        </time>}
                                     </div>
 
                                     {/* Hiển thị tóm tắt nốt hương công thức nếu là sản phẩm Custom */}
@@ -309,8 +245,23 @@ export default function FactoryProductPage() {
                     sortFn: "alphanumeric",
                 }),
 
+                ...(activeTab === "CUSTOM" ? [] : [columnHelper.accessor("mixingPricePerMl", {
+                    header: "Phối hương",
+                    cell: info => (
+                        <div className="factory-products-values">
+                            {info.getValue() != null && info.getValue()! > 0
+                                ? <span className="fw-semibold">{info.getValue()!.toLocaleString("vi-VN", { maximumFractionDigits: 4 })} đ/ml</span>
+                                : <span className="text-secondary">Chưa cấu hình giá</span>}
+                            <span className="factory-products-secondary">
+                                Kho: {(info.row.original.mixingStockMl ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} ml
+                            </span>
+                        </div>
+                    ),
+                    sortFn: "basic",
+                })]),
+
                 columnHelper.accessor("stock", {
-                    header: "Tồn kho / Khả dụng",
+                    header: activeTab === "CUSTOM" ? "Khả dụng" : "Bán lẻ",
                     cell: (info) => {
                         const value = info.getValue();
                         const isCustom = info.row.original.type === "CUSTOM";
@@ -319,7 +270,7 @@ export default function FactoryProductPage() {
                                 <span className="badge bg-danger-subtle text-danger-emphasis fw-bold">Hết hàng</span>
                                 {isCustom && (
                                     <span className="text-secondary small" style={{ fontSize: "0.72rem" }}>
-                                        (Min thành phần: 0)
+                                        Theo kho phối
                                     </span>
                                 )}
                             </div>
@@ -328,7 +279,7 @@ export default function FactoryProductPage() {
                                 <span className="fw-semibold text-dark">{value} chai</span>
                                 {isCustom && (
                                     <span className="text-secondary small" style={{ fontSize: "0.72rem" }}>
-                                        (Min thành phần)
+                                        Theo kho phối
                                     </span>
                                 )}
                             </div>
@@ -356,8 +307,7 @@ export default function FactoryProductPage() {
 
                         return (
                             <select
-                                className={`form-select form-select-sm fw-semibold rounded-3 ${conf?.badge ?? "border"}`}
-                                style={{ minWidth: 130 }}
+                                className={`form-select form-select-sm factory-products-status ${conf?.badge ?? "border"}`}
                                 value={value ?? ""}
                                 onChange={(e) => handleChangeStatus(product.id, e.target.value as ProductStatus)}
                                 aria-label={`Trạng thái sản phẩm #${product.id}`}
@@ -374,28 +324,19 @@ export default function FactoryProductPage() {
                     sortFn: "basic",
                 }),
 
-                columnHelper.accessor("createdAt", {
-                    header: "Ngày tạo",
-                    cell: (info) => (
-                        <span className="text-secondary small">
-                            {new Date(info.getValue()).toLocaleDateString("vi-VN")}
-                        </span>
-                    ),
-                    sortFn: "basic",
-                }),
-
                 columnHelper.display({
                     id: "actions",
-                    header: "Hành động",
+                    header: "Thao tác",
                     cell: (info) => {
                         const product = info.row.original;
 
                         return (
-                            <div className="d-flex align-items-center justify-content-center gap-1">
+                            <div className="factory-products-actions">
                                 <button
                                     type="button"
                                     className="btn btn-sm btn-outline-primary rounded-2"
                                     title="Xem chi tiết & dung tích"
+                                    aria-label={`Xem sản phẩm #${product.id}`}
                                     onClick={() => handleView(product.id)}
                                 >
                                     <FontAwesomeIcon icon={faEye} />
@@ -404,6 +345,7 @@ export default function FactoryProductPage() {
                                     type="button"
                                     className="btn btn-sm btn-outline-success rounded-2"
                                     title="Chỉnh sửa thông tin"
+                                    aria-label={`Sửa sản phẩm #${product.id}`}
                                     onClick={() => handleEdit(product.id)}
                                 >
                                     <FontAwesomeIcon icon={faPenToSquare} />
@@ -412,6 +354,7 @@ export default function FactoryProductPage() {
                                     type="button"
                                     className="btn btn-sm btn-outline-danger rounded-2"
                                     title="Xóa sản phẩm"
+                                    aria-label={`Xóa sản phẩm #${product.id}`}
                                     onClick={() => setDeleteTarget(product)}
                                 >
                                     <FontAwesomeIcon icon={faTrash} />
@@ -433,18 +376,17 @@ export default function FactoryProductPage() {
     });
 
     return (
-        <div className="row g-0 min-vh-100 bg-light">
+        <div className="row g-0 min-vh-100 bg-light factory-products-page">
             {/* Sidebar */}
             <aside
-                className="col-12 col-xl-2 flex-shrink-0 position-sticky top-0 align-self-start"
-                style={{ height: "100vh" }}
+                className="col-12 col-xl-2 flex-shrink-0 factory-products-sidebar"
             >
                 <SideBarFactory isProduct />
             </aside>
 
             {/* Nội dung chính */}
-            <main className="col-12 col-xl-10 admin-content overflow-x-auto">
-                <div className="p-3 p-lg-4 d-flex flex-column gap-4">
+            <main className="col-12 col-xl-10 admin-content">
+                <div className="p-3 p-lg-4 factory-products-content">
                     <ProductHeader
                         stats={stats}
                     />
@@ -456,7 +398,6 @@ export default function FactoryProductPage() {
                         onTabChange={handleTabChange}
                         normalCount={normalProducts.length}
                         customCount={customProducts.length}
-                        defaultLabelCount={BOTTLE_DESIGN_OPTIONS.length}
                         onProduct={openAdd}
                         onExportCsv={handleExportCsv}
                     />
@@ -470,6 +411,7 @@ export default function FactoryProductPage() {
                 show={stateModal}
                 onHide={() => setStateModal(false)}
                 onSuccess={getProducts}
+                onCreated={handleView}
             />
 
             <ConfirmDeleteModal
